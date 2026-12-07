@@ -1,0 +1,20 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal app
+        run: UNIVERSAL=1 ./build.sh
+      - name: Check architectures
+        run: lipo -archs build/AppGrid.app/Contents/MacOS/AppGrid
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AppGrid.app
+          path: build/AppGrid.app

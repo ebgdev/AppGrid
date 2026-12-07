@@ -1,0 +1,598 @@
+import SwiftUI
+import Combine
+import AppKit
+
+/// Turns horizontal trackpad swipes (and mouse wheel ticks) into page changes.
+final class ScrollMonitor: ObservableObject {
+    private var monitor: Any?
+    private var accumulated: CGFloat = 0
+    private var consumed = false
+    private var lastWheel = Date.distantPast
+
+    func start(onSwipe: @escaping (Int) -> Void) {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self = self else { return event }
+            let dx = event.scrollingDeltaX
+            let dy = event.scrollingDeltaY
+            let delta = abs(dx) > abs(dy) ? dx : dy   // negative = next page
+
+            let isWheel = event.phase.isEmpty && event.momentumPhase.isEmpty
+            if isWheel {
+                if abs(delta) > 0, Date().timeIntervalSince(self.lastWheel) > 0.4 {
+                    self.lastWheel = Date()
+                    onSwipe(delta < 0 ? 1 : -1)
+                }
+                return event
+            }
+
+            // Momentum events keep coming after the fingers lift; counting them turned
+            // one swipe into two page changes (2 -> 4). One swipe = one page.
+            if !event.momentumPhase.isEmpty { return event }
+
+            if event.phase == .began { self.accumulated = 0; self.consumed = false }
+            if !self.consumed {
+                self.accumulated += delta
+                // 💡 60 = how far two fingers travel before the page turns. Lower = more sensitive.
+                if abs(self.accumulated) > 60 {
+                    self.consumed = true
+                    onSwipe(self.accumulated < 0 ? 1 : -1)
+                }
+            }
+            if event.phase == .ended || event.phase == .cancelled {
+                self.accumulated = 0
+                self.consumed = false
+            }
+            return event
+        }
+    }
+
+    func stop() {
+        if let monitor = monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
+
+
+/// Grid geometry shared by the main grid and the folder panel.
+struct GridMetrics {
+    var cols = 7
+    var rows = 5
+    let gridW: CGFloat
+    let gridH: CGFloat
+    var iconScale: CGFloat = 1
+    var showLabels = true
+    var cellW: CGFloat { gridW / CGFloat(cols) }
+    var cellH: CGFloat { gridH / CGFloat(rows) }
+    var iconSize: CGFloat { min(cellW, cellH) * min(0.62 * iconScale, 0.85) }
+    var perPage: Int { cols * rows }
+
+    /// Cell index (within one page) under a point in grid coordinates.
+    func slot(at p: CGPoint) -> Int {
+        let col = min(max(Int(p.x / cellW), 0), cols - 1)
+        let row = min(max(Int(p.y / cellH), 0), rows - 1)
+        return row * cols + col
+    }
+
+    /// Centre of the icon (not the whole cell) of a slot. The label sits under the icon.
+    func iconCenter(ofSlot s: Int) -> CGPoint {
+        CGPoint(x: CGFloat(s % cols) * cellW + cellW / 2,
+                y: CGFloat(s / cols) * cellH + cellH / 2 - (showLabels ? 12 : 0))
+    }
+}
+
+struct GridView: View {
+    @ObservedObject var model: GridModel
+    var onClose: () -> Void
+
+    @State private var query = ""
+    @State private var page = 0
+    /// Last page shown while not searching; restored on the next open and after a search.
+    @AppStorage("lastPage") private var savedPage = 0
+    @State private var dragX: CGFloat = 0
+    @FocusState private var searchFocused: Bool
+    @StateObject private var scroll = ScrollMonitor()
+    private var openFolderID: String? { model.openFolderID }
+
+    @AppStorage(Prefs.bgColor) private var bgColor = Prefs.defaultBgColor
+    @AppStorage(Prefs.bgOpacity) private var bgOpacity = Prefs.defaultBgOpacity
+    @AppStorage(Prefs.folderBackdropBlur) private var folderBackdropBlur = Prefs.defaultFolderBackdropBlur
+    @AppStorage(Prefs.folderBackdropDim) private var folderBackdropDim = Prefs.defaultFolderBackdropDim
+    @AppStorage(Prefs.iconScale) private var iconScale = Prefs.defaultIconScale
+    @AppStorage(Prefs.columns) private var columns = Prefs.defaultColumns
+    @AppStorage(Prefs.rows) private var rows = Prefs.defaultRows
+    @AppStorage(Prefs.showLabels) private var showLabels = true
+
+    // One drag gesture on the pager: it reorders (began on an icon) or turns the page
+    // (began on empty space). Holding an app over the middle of another icon makes a folder.
+    private enum DragMode: Equatable { case none, paging, reorder(String) }
+    @State private var dragMode: DragMode = .none
+    @State private var dragLocation: CGPoint = .zero
+    @State private var mergeTarget: String?
+    @State private var lastEdgeFlip = Date.distantPast
+    private let edgeTimer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+
+    private var visible: [GridEntry] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return model.entries }
+        // Search looks inside folders too.
+        return model.allApps.filter { $0.name.localizedCaseInsensitiveContains(q) }.map(GridEntry.app)
+    }
+
+    private func pageCount(_ m: GridMetrics) -> Int {
+        max(1, Int(ceil(Double(visible.count) / Double(m.perPage))))
+    }
+
+    private var draggingID: String? {
+        if case .reorder(let id) = dragMode { return id }
+        return nil
+    }
+
+    private let pageSpring = Animation.spring(response: 0.32, dampingFraction: 0.9)
+    private let moveSpring = Animation.spring(response: 0.25, dampingFraction: 0.85)
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let grid = Prefs.gridSize
+            let m = GridMetrics(cols: grid.cols, rows: grid.rows,
+                                gridW: geo.size.width * 0.78, gridH: h * 0.68,
+                                iconScale: CGFloat(iconScale), showLabels: showLabels)
+
+            ZStack {
+                // Dimming layer; clicking empty space closes the grid.
+                bgColor.color.opacity(bgOpacity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onClose() }
+
+                VStack(spacing: 0) {
+                    searchField
+                        .padding(.top, h * 0.05)
+                    Spacer(minLength: 0)
+                    pager(m)
+                    Spacer(minLength: 0)
+                    pageDots(m)
+                        .padding(.bottom, h * 0.07)
+                }
+                // With a folder open, the grid behind is blurred and dimmed so the
+                // folder's own apps stand apart from it.
+                .blur(radius: openFolderID == nil ? 0 : folderBackdropBlur)
+                .allowsHitTesting(openFolderID == nil)
+
+                if let fid = openFolderID, model.folder(fid) != nil {
+                    Color.black.opacity(folderBackdropDim)
+                        .contentShape(Rectangle())
+                        .onTapGesture { closeFolder() }
+                        .transition(.opacity)
+                    FolderPanel(model: model, folderID: fid, metrics: m,
+                                onLaunch: launch, onClose: closeFolder)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+            }
+            .onReceive(edgeTimer) { _ in flipPageAtEdgeIfNeeded(m) }
+            .onAppear { resetForShow(m) }
+            .onChange(of: model.showCount) { _ in resetForShow(m) }
+            .onChange(of: query) { q in
+                page = q.isEmpty ? min(max(savedPage, 0), pageCount(m) - 1) : 0
+            }
+            .onAppear {
+                scroll.start { dir in
+                    guard openFolderID == nil, dragMode == .none else { return }
+                    withAnimation(pageSpring) {
+                        page = min(max(page + dir, 0), pageCount(m) - 1)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onDisappear { scroll.stop() }
+        .onChange(of: page) { p in
+            if query.isEmpty { savedPage = p }
+        }
+    }
+
+    private func resetForShow(_ m: GridMetrics) {
+        query = ""
+        dragMode = .none
+        mergeTarget = nil
+        dragX = 0
+        page = min(max(savedPage, 0), pageCount(m) - 1)
+        searchFocused = true
+    }
+
+    private func closeFolder() {
+        withAnimation(.easeOut(duration: 0.12)) { model.openFolderID = nil }
+    }
+
+    // MARK: - Pieces
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(.white.opacity(0.65))
+            TextField(L("Ara", "Search"), text: $query)
+                .textFieldStyle(.plain)
+                .foregroundColor(.white)
+                .focused($searchFocused)
+                .onSubmit {
+                    // Only with a search: an empty field + Return must not launch anything.
+                    guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                    if case .app(let first)? = visible.first { launch(first) }
+                }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .frame(width: 280)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.14)))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2), lineWidth: 0.5))
+    }
+
+    private func pager(_ m: GridMetrics) -> some View {
+        let count = pageCount(m)
+        let current = min(page, count - 1)
+        return HStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { p in
+                // Only the visible page and its neighbours are built; the rest are empty boxes.
+                if abs(p - current) <= 1 {
+                    pageView(p, m)
+                } else {
+                    Color.clear.frame(width: m.gridW, height: m.gridH)
+                }
+            }
+        }
+        .offset(x: -CGFloat(current) * m.gridW + dragX)
+        .frame(width: m.gridW, height: m.gridH, alignment: .leading)
+        .clipped()
+        .overlay(alignment: .topLeading) { draggedIcon(m) }
+        .coordinateSpace(name: "grid")
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .named("grid"))
+                .onChanged { value in dragChanged(value, m) }
+                .onEnded { value in dragEnded(value, m) }
+        )
+    }
+
+    private func pageView(_ p: Int, _ m: GridMetrics) -> some View {
+        let items = visible
+        let start = p * m.perPage
+        let end = min(start + m.perPage, items.count)
+        let slice: [GridEntry] = start < end ? Array(items[start..<end]) : []
+        let columns = Array(repeating: GridItem(.fixed(m.cellW), spacing: 0), count: m.cols)
+
+        return LazyVGrid(columns: columns, spacing: 0) {
+            ForEach(slice) { entry in
+                EntryCell(entry: entry, iconSize: m.iconSize, cellH: m.cellH,
+                          highlighted: mergeTarget == entry.id, showLabel: m.showLabels) { open(entry) }
+                    .opacity(draggingID == entry.id ? 0 : 1)
+            }
+        }
+        .frame(width: m.gridW, height: m.gridH, alignment: .top)
+    }
+
+    private func pageDots(_ m: GridMetrics) -> some View {
+        let count = pageCount(m)
+        return HStack(spacing: 14) {
+            ForEach(0..<count, id: \.self) { i in
+                Circle()
+                    .fill(Color.white.opacity(i == min(page, count - 1) ? 0.95 : 0.35))
+                    .frame(width: 7, height: 7)
+                    .contentShape(Rectangle().inset(by: -4))
+                    .onTapGesture { withAnimation(pageSpring) { page = i } }
+            }
+        }
+        .opacity(count > 1 ? 1 : 0)
+    }
+
+    @ViewBuilder
+    private func draggedIcon(_ m: GridMetrics) -> some View {
+        if let id = draggingID, let entry = model.entries.first(where: { $0.id == id }) {
+            EntryIcon(entry: entry, size: m.iconSize * 1.1)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                .position(dragLocation)
+                .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: - Drag
+
+    private func dragChanged(_ value: DragGesture.Value, _ m: GridMetrics) {
+        if dragMode == .none {
+            let start = min(page, pageCount(m) - 1) * m.perPage + m.slot(at: value.startLocation)
+            if query.isEmpty, start < model.entries.count {
+                dragMode = .reorder(model.entries[start].id)
+            } else {
+                dragMode = .paging
+            }
+        }
+        switch dragMode {
+        case .reorder(let id):
+            dragLocation = value.location
+            updateReorder(id: id, at: value.location, m)
+        case .paging:
+            dragX = value.translation.width
+        case .none:
+            break
+        }
+    }
+
+    private func dragEnded(_ value: DragGesture.Value, _ m: GridMetrics) {
+        switch dragMode {
+        case .reorder(let id):
+            if let target = mergeTarget {
+                withAnimation(moveSpring) { _ = model.merge(id, into: target) }
+            }
+            model.save()
+        case .paging:
+            let dx = value.predictedEndTranslation.width
+            let current = min(page, pageCount(m) - 1)
+            withAnimation(pageSpring) {
+                if dx < -m.gridW * 0.2 { page = min(current + 1, pageCount(m) - 1) }
+                else if dx > m.gridW * 0.2 { page = max(current - 1, 0) }
+                dragX = 0
+            }
+        case .none:
+            break
+        }
+        mergeTarget = nil
+        dragMode = .none
+    }
+
+    /// Middle of another icon: folder target. Left or right half of a cell: the dragged
+    /// entry goes before or after it. This keeps the target still while you aim at it.
+    private func updateReorder(id: String, at p: CGPoint, _ m: GridMetrics) {
+        let entries = model.entries
+        guard let from = entries.firstIndex(where: { $0.id == id }) else { return }
+        let pageStart = min(page, pageCount(m) - 1) * m.perPage
+        let slot = m.slot(at: p)
+        let c = pageStart + slot
+
+        if c >= entries.count {
+            mergeTarget = nil
+            withAnimation(moveSpring) { model.move(id: id, to: entries.count - 1) }
+            return
+        }
+        if c == from { mergeTarget = nil; return }
+
+        let center = m.iconCenter(ofSlot: slot)
+        // 💡 How close to an icon's middle you must drop to make a folder (0.38 × icon size).
+        let zone = m.iconSize * 0.38
+        if abs(p.x - center.x) < zone, abs(p.y - center.y) < zone, model.canMerge(id, into: entries[c].id) {
+            mergeTarget = entries[c].id
+            return
+        }
+        mergeTarget = nil
+        var target = p.x < center.x ? c : c + 1
+        if from < target { target -= 1 }
+        if target != from {
+            withAnimation(moveSpring) { model.move(id: id, to: target) }
+        }
+    }
+
+    /// While an icon is held near the left or right edge, turn the page.
+    private func flipPageAtEdgeIfNeeded(_ m: GridMetrics) {
+        // 💡 0.7 s between page turns while holding an icon at the edge.
+        guard let id = draggingID, Date().timeIntervalSince(lastEdgeFlip) > 0.7 else { return }
+        let edge = m.cellW * 0.3
+        var dir = 0
+        if dragLocation.x < edge { dir = -1 }
+        else if dragLocation.x > m.gridW - edge { dir = 1 }
+        let next = page + dir
+        guard dir != 0, next >= 0, next < pageCount(m) else { return }
+        lastEdgeFlip = Date()
+        mergeTarget = nil
+        withAnimation(pageSpring) { page = next }
+        let target = min(next * m.perPage + m.slot(at: dragLocation), model.entries.count - 1)
+        withAnimation(moveSpring) { model.move(id: id, to: target) }
+    }
+
+    // MARK: - Actions
+
+    private func open(_ entry: GridEntry) {
+        switch entry {
+        case .app(let app): launch(app)
+        case .folder(let f):
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) { model.openFolderID = f.id }
+        }
+    }
+
+    private func launch(_ item: AppItem) {
+        onClose()
+        NSWorkspace.shared.openApplication(
+            at: item.url,
+            configuration: NSWorkspace.OpenConfiguration(),
+            completionHandler: nil
+        )
+    }
+}
+
+// MARK: - Folder panel
+
+/// An open folder: its name (click to rename) and its apps. Drag inside to reorder,
+/// drag outside the panel to take an app out.
+struct FolderPanel: View {
+    @ObservedObject var model: GridModel
+    let folderID: String
+    let metrics: GridMetrics
+    var onLaunch: (AppItem) -> Void
+    var onClose: () -> Void
+
+    @State private var name = ""
+    @State private var dragging: String?
+    @State private var dragLocation: CGPoint = .zero
+    @State private var outside = false
+    @AppStorage(Prefs.folderColor) private var folderColor = Prefs.defaultFolderColor
+    @AppStorage(Prefs.folderOpacity) private var folderOpacity = Prefs.defaultFolderOpacity
+
+    var body: some View {
+        let m = metrics
+        let apps = model.folder(folderID)?.apps ?? []
+        let rows = max(1, Int(ceil(Double(apps.count) / Double(m.cols))))
+        let gridH = CGFloat(rows) * m.cellH
+        let columns = Array(repeating: GridItem(.fixed(m.cellW), spacing: 0), count: m.cols)
+
+        VStack(spacing: 6) {
+            TextField("", text: $name)
+                .textFieldStyle(.plain)
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .frame(width: 320)
+                .onSubmit { model.renameFolder(folderID, to: name) }
+
+            LazyVGrid(columns: columns, spacing: 0) {
+                ForEach(apps) { app in
+                    EntryCell(entry: .app(app), iconSize: m.iconSize, cellH: m.cellH, highlighted: false,
+                              showLabel: m.showLabels) {
+                        onLaunch(app)
+                    }
+                    .opacity(dragging == app.id ? 0 : 1)
+                }
+            }
+            .frame(width: m.gridW, height: gridH, alignment: .top)
+            .overlay(alignment: .topLeading) {
+                if let id = dragging, let app = apps.first(where: { $0.id == id }) {
+                    EntryIcon(entry: .app(app), size: m.iconSize * 1.1)
+                        .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                        .opacity(outside ? 0.6 : 1)
+                        .position(dragLocation)
+                        .allowsHitTesting(false)
+                }
+            }
+            .coordinateSpace(name: "folder")
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 8, coordinateSpace: .named("folder"))
+                    .onChanged { v in
+                        if dragging == nil {
+                            let i = m.slot(at: v.startLocation)
+                            guard i < apps.count else { return }
+                            dragging = apps[i].id
+                        }
+                        guard let id = dragging else { return }
+                        dragLocation = v.location
+                        let margin: CGFloat = 30
+                        outside = v.location.x < -margin || v.location.x > m.gridW + margin
+                            || v.location.y < -margin - 50 || v.location.y > gridH + margin
+                        if !outside {
+                            let target = min(m.slot(at: v.location), apps.count - 1)
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                model.moveInFolder(folderID, appID: id, to: target)
+                            }
+                        }
+                    }
+                    .onEnded { _ in
+                        if let id = dragging {
+                            if outside {
+                                model.removeFromFolder(folderID, appID: id)
+                                model.save()
+                                onClose()
+                            } else {
+                                model.save()
+                            }
+                        }
+                        dragging = nil
+                        outside = false
+                    }
+            )
+        }
+        .padding(.vertical, 18)
+        .background(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(folderColor.color.opacity(folderOpacity))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.4), radius: 30, y: 10)
+        )
+        .onAppear { name = model.folder(folderID)?.name ?? "" }
+        .onDisappear { model.renameFolder(folderID, to: name) }
+    }
+}
+
+// MARK: - Cells
+
+struct EntryIcon: View {
+    let entry: GridEntry
+    let size: CGFloat
+
+    var body: some View {
+        switch entry {
+        case .app(let app):
+            Image(nsImage: IconCache.shared.icon(for: app))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+        case .folder(let f):
+            FolderIcon(folder: f, size: size)
+        }
+    }
+}
+
+/// A folder shows its first nine apps in a 3 × 3 grid.
+struct FolderIcon: View {
+    let folder: Folder
+    let size: CGFloat
+
+    var body: some View {
+        let inner = size * 0.24
+        let gap = size * 0.05
+        let apps = Array(folder.apps.prefix(9))
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
+                .fill(Color.white.opacity(0.22))
+            VStack(spacing: gap) {
+                ForEach(0..<3, id: \.self) { r in
+                    HStack(spacing: gap) {
+                        ForEach(0..<3, id: \.self) { c in
+                            let i = r * 3 + c
+                            if i < apps.count {
+                                Image(nsImage: IconCache.shared.icon(for: apps[i]))
+                                    .resizable()
+                                    .interpolation(.medium)
+                                    .frame(width: inner, height: inner)
+                            } else {
+                                Color.clear.frame(width: inner, height: inner)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct EntryCell: View {
+    let entry: GridEntry
+    let iconSize: CGFloat
+    let cellH: CGFloat
+    let highlighted: Bool
+    var showLabel = true
+    let action: () -> Void
+    @AppStorage(Prefs.labelColor) private var labelColor = Prefs.defaultLabelColor
+
+    var body: some View {
+        VStack(spacing: 8) {
+            EntryIcon(entry: entry, size: iconSize)
+                .scaleEffect(highlighted ? 1.15 : 1)
+                .background(
+                    RoundedRectangle(cornerRadius: iconSize * 0.25, style: .continuous)
+                        .fill(Color.white.opacity(highlighted ? 0.25 : 0))
+                        .frame(width: iconSize * 1.3, height: iconSize * 1.3)
+                )
+                .animation(.easeOut(duration: 0.12), value: highlighted)
+            if showLabel {
+                Text(entry.name)
+                    .font(.system(size: 13))
+                    .foregroundColor(labelColor.color)
+                    .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: cellH, alignment: .center)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+    }
+}
