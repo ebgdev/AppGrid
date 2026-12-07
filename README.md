@@ -39,7 +39,15 @@ Not affiliated with or endorsed by Apple. "Launchpad" and "Spotlight" are Apple 
    (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/AppGrid.app`)
 3. Look for the grid icon in the menu bar. Done. 🎉
 
-### B) From source, one command
+### B) Homebrew
+
+```sh
+brew install --cask ebgdev/tap/appgrid
+```
+
+Update with `brew upgrade --cask appgrid`, remove with `brew uninstall --cask appgrid`.
+
+### C) From source, one command
 
 ```sh
 git clone https://github.com/ebgdev/AppGrid.git && cd AppGrid && ./install.sh

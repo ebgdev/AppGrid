@@ -39,7 +39,15 @@ Apple ile bağlantılı değildir ve Apple tarafından onaylanmamıştır. "Laun
    (Ya da Terminal'de: `xattr -dr com.apple.quarantine /Applications/AppGrid.app`)
 3. Menü çubuğunda ızgara simgesini gör. Bu kadar. 🎉
 
-### B) Kaynaktan, tek komutla
+### B) Homebrew
+
+```sh
+brew install --cask ebgdev/tap/appgrid
+```
+
+Güncellemek için `brew upgrade --cask appgrid`, kaldırmak için `brew uninstall --cask appgrid`.
+
+### C) Kaynaktan, tek komutla
 
 ```sh
 git clone https://github.com/ebgdev/AppGrid.git && cd AppGrid && ./install.sh
