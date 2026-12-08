@@ -8,6 +8,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black">
   <a href="https://github.com/ebgdev/AppGrid/actions/workflows/build.yml"><img alt="Build" src="https://github.com/ebgdev/AppGrid/actions/workflows/build.yml/badge.svg"></a>
+  <a href="https://github.com/sponsors/ebgdev"><img alt="Sponsor" src="https://img.shields.io/github/sponsors/ebgdev?label=Sponsor&logo=GitHub&color=ea4aaa"></a>
 </p>
 
 *[English](README.md)*
@@ -82,6 +83,10 @@ Sıkıştırma çok kolay ya da hiç tetiklenmiyorsa `Sources/AppGrid/PinchGestu
 - Hareket, Apple'ın gizli `MultitouchSupport` çerçevesini kullanır. Gelecekteki bir macOS sürümünde bozulabilir ve App Store'a girmeye engeldir.
 - Yalnızca taranan klasörlerin doğrudan içindeki uygulamalar listelenir (bkz. `AppScanner.swift`).
 - Sandbox yok; `build.sh` yerel kullanım için geçici imza atar. Hazır derlenmiş uygulamayı paylaşacaksan Developer ID ile imzalayıp notarize et, yoksa kullanıcılar Gatekeeper uyarısı görür.
+
+## Destek
+
+AppGrid ücretsiz. Beğendiysen [GitHub üzerinden destek olabilirsin](https://github.com/sponsors/ebgdev) 💙
 
 ## Katkı
 

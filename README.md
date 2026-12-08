@@ -8,6 +8,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black">
   <a href="https://github.com/ebgdev/AppGrid/actions/workflows/build.yml"><img alt="Build" src="https://github.com/ebgdev/AppGrid/actions/workflows/build.yml/badge.svg"></a>
+  <a href="https://github.com/sponsors/ebgdev"><img alt="Sponsor" src="https://img.shields.io/github/sponsors/ebgdev?label=Sponsor&logo=GitHub&color=ea4aaa"></a>
 </p>
 
 *[Türkçe](README.tr.md)*
@@ -82,6 +83,10 @@ If the pinch triggers too easily or not at all, edit the constants at the top of
 - The gesture uses the private `MultitouchSupport` framework. It can break in a future macOS release and rules out the App Store.
 - Only apps directly inside the scanned folders are listed (see `AppScanner.swift`).
 - Not sandboxed; `build.sh` signs ad hoc for local use. To share a ready-built app, sign it with a Developer ID and notarize it, or users will see a Gatekeeper warning.
+
+## Support
+
+AppGrid is free. If it makes your Mac nicer, you can [sponsor its development on GitHub](https://github.com/sponsors/ebgdev) 💙
 
 ## Contributing
 
