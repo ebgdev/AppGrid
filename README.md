@@ -12,6 +12,8 @@
 
 *[Türkçe](README.tr.md)*
 
+<p align="center"><img src="docs/screenshot.jpg" alt="AppGrid showing a page of apps and a folder" width="100%"></p>
+
 A full-screen app grid for macOS, in the style of the old Launchpad: blurred background, icon grid with pages, search, folders, and the trackpad pinch to open it.
 
 Newer macOS versions replaced Launchpad with an Apps view inside Spotlight, which depends on Spotlight indexing. AppGrid reads the application folders directly, so there is no indexing delay.
