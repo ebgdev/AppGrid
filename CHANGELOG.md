@@ -15,6 +15,11 @@ All notable changes to AppGrid are listed here. The format follows
 - Pages follow two fingers on the trackpad live, until they lift: you can start towards
   the next page and still go back. A quick flick is enough to turn the page, and the
   page glides into place with a soft spring.
+- Pages are a full screen width apart, so the next page slides in from the screen edge
+  instead of being cut off by a visible frame at the sides.
+- The page keeps the speed of your fingers when they lift, and follows them a bit further
+  per swipe.
+- Icons are about 16% larger by default.
 
 ## [1.1.0] “Lagoon” — 2026-12-08
 

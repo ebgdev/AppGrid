@@ -10,12 +10,15 @@ import AppKit
 final class ScrollMonitor: ObservableObject {
     private var monitor: Any?
     private var total: CGFloat = 0
-    private var lastDelta: CGFloat = 0
+    private var velocity: CGFloat = 0          // points per second, smoothed
+    private var lastTime: TimeInterval = 0
     private var axisHorizontal: Bool?
+    // 💡 How far the page moves per finger travel. 1 = exactly with the fingers on the pad.
+    static let gain: CGFloat = 1.6
     private var lastWheel = Date.distantPast
 
     /// - onTrack: total finger travel so far (negative = towards the next page).
-    /// - onRelease: final travel and the speed of the last movement.
+    /// - onRelease: final travel and the finger speed at lift (points per second).
     /// - onWheel: +1 next page, -1 previous page.
     func start(onTrack: @escaping (CGFloat) -> Void,
                onRelease: @escaping (CGFloat, CGFloat) -> Void,
@@ -41,22 +44,31 @@ final class ScrollMonitor: ObservableObject {
 
             if event.phase == .began || event.phase == .mayBegin {
                 self.total = 0
-                self.lastDelta = 0
+                self.velocity = 0
+                self.lastTime = event.timestamp
                 self.axisHorizontal = nil
             }
             if self.axisHorizontal == nil, dx != 0 || dy != 0 {
                 self.axisHorizontal = abs(dx) >= abs(dy)
             }
-            let delta = (self.axisHorizontal ?? true) ? dx : dy
+            let delta = ((self.axisHorizontal ?? true) ? dx : dy) * Self.gain
             if event.phase == .changed || event.phase == .began {
                 self.total += delta
-                if delta != 0 { self.lastDelta = delta }
+                let dt = event.timestamp - self.lastTime
+                if dt > 0.001 {
+                    let v = delta / CGFloat(dt)
+                    self.velocity = self.velocity * 0.4 + v * 0.6
+                }
+                self.lastTime = event.timestamp
                 onTrack(self.total)
             }
             if event.phase == .ended || event.phase == .cancelled {
-                onRelease(event.phase == .cancelled ? 0 : self.total, self.lastDelta)
+                // Fingers that stopped before lifting carry no speed.
+                let still = event.timestamp - self.lastTime > 0.08
+                onRelease(event.phase == .cancelled ? 0 : self.total,
+                          (event.phase == .cancelled || still) ? 0 : self.velocity)
                 self.total = 0
-                self.lastDelta = 0
+                self.velocity = 0
                 self.axisHorizontal = nil
             }
             return event
@@ -78,9 +90,12 @@ struct GridMetrics {
     let gridH: CGFloat
     var iconScale: CGFloat = 1
     var showLabels = true
+    /// Distance between pages: the full screen width.
+    var pageStep: CGFloat = 0
     var cellW: CGFloat { gridW / CGFloat(cols) }
     var cellH: CGFloat { gridH / CGFloat(rows) }
-    var iconSize: CGFloat { min(cellW, cellH) * min(0.62 * iconScale, 0.85) }
+    // 💡 0.72 = icon size as a share of its cell (before the Settings icon size).
+    var iconSize: CGFloat { min(cellW, cellH) * min(0.72 * iconScale, 0.85) }
     var perPage: Int { cols * rows }
 
     /// Cell index (within one page) under a point in grid coordinates.
@@ -167,7 +182,8 @@ struct GridView: View {
             let grid = Prefs.gridSize
             let m = GridMetrics(cols: grid.cols, rows: grid.rows,
                                 gridW: geo.size.width * 0.78, gridH: h * 0.68,
-                                iconScale: CGFloat(iconScale), showLabels: showLabels)
+                                iconScale: CGFloat(iconScale), showLabels: showLabels,
+                                pageStep: geo.size.width)
 
             ZStack {
                 // Dimming layer; clicking empty space closes the grid.
@@ -257,12 +273,16 @@ struct GridView: View {
     /// flicked fast enough; otherwise slide back to where it was.
     private func settlePage(travel: CGFloat, speed: CGFloat, _ m: GridMetrics) {
         let current = min(page, pageCount(m) - 1)
-        // 💡 0.25 = how far to swipe to turn the page; 12 = how much a quick flick counts.
-        let projected = travel + speed * 12
+        // 💡 0.25 = how far to swipe to turn the page; 0.15 s = how much a quick flick counts.
+        let projected = travel + speed * 0.15
         var next = current
-        if projected < -m.gridW * 0.25 { next = min(current + 1, pageCount(m) - 1) }
-        else if projected > m.gridW * 0.25 { next = max(current - 1, 0) }
-        withAnimation(pageSpring) {
+        if projected < -m.pageStep * 0.25 { next = min(current + 1, pageCount(m) - 1) }
+        else if projected > m.pageStep * 0.25 { next = max(current - 1, 0) }
+        // The page leaves at the speed the fingers had: a quick flick glides fast,
+        // a slow drag settles slowly.
+        let from = dragX - CGFloat(next - current) * m.pageStep   // offset relative to the target
+        let initial = abs(from) > 1 ? -speed / from : 0
+        withAnimation(.interpolatingSpring(stiffness: 120, damping: 22, initialVelocity: initial)) {
             page = next
             dragX = 0
         }
@@ -298,7 +318,9 @@ struct GridView: View {
     private func pager(_ m: GridMetrics) -> some View {
         let count = pageCount(m)
         let current = min(page, count - 1)
-        return HStack(spacing: 0) {
+        // Pages sit one screen width apart, so a neighbouring page waits just off screen and
+        // slides in from the edge: no visible frame cutting the icons off at the sides.
+        return HStack(spacing: m.pageStep - m.gridW) {
             ForEach(0..<count, id: \.self) { p in
                 // Only the visible page and its neighbours are built; the rest are empty boxes.
                 if abs(p - current) <= 1 {
@@ -308,9 +330,8 @@ struct GridView: View {
                 }
             }
         }
-        .offset(x: -CGFloat(current) * m.gridW + dragX)
+        .offset(x: -CGFloat(current) * m.pageStep + dragX)
         .frame(width: m.gridW, height: m.gridH, alignment: .leading)
-        .clipped()
         .overlay(alignment: .topLeading) { draggedIcon(m) }
         // The grid area takes drags (paging) everywhere; a click that misses every icon closes.
         .contentShape(Rectangle())
