@@ -15,6 +15,9 @@ All notable changes to AppGrid are listed here. The format follows
 - The pinch is recognized sooner and more reliably: fingers that land or lift mid-pinch
   no longer reset the measurement, and a slightly smaller pinch is enough.
 
+- The grid stays on the desktop it was opened on instead of appearing on every desktop.
+- Swiping to another desktop or switching to another app closes the grid at once.
+
 ### Added
 - Icons grow a little while the pointer is over them, like the Dock
   (Settings → Grid → Grow icon on hover).

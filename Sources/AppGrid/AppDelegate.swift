@@ -29,6 +29,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(defaultsChanged),
                                                name: UserDefaults.didChangeNotification, object: nil)
 
+        // Swiping to another desktop (three or four fingers, or Ctrl + arrow) or switching
+        // to another app closes the grid at once.
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(closeForSwitch),
+                                                          name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(closeForSwitch),
+                                               name: NSApplication.didResignActiveNotification, object: nil)
+
         PinchGestureMonitor.enabled = GestureMode.current.appGridEnabled
         PinchGestureMonitor.onPinchIn = { [weak self] in self?.toggle() }
         if !PinchGestureMonitor.start() {
@@ -47,7 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.backgroundColor = .clear
         w.hasShadow = false
         w.isReleasedWhenClosed = false
-        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        // The grid lives on one desktop at a time: it opens on the desktop you are on and
+        // never shows up on the others (it used to, so a swipe between desktops showed two).
+        w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
 
         let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
         container.autoresizingMask = [.width, .height]
@@ -87,6 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return nil
         }
+    }
+
+    @objc private func closeForSwitch() {
+        hide(animated: false)
     }
 
     @objc private func defaultsChanged() {
