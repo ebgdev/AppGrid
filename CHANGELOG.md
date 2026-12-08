@@ -20,6 +20,8 @@ All notable changes to AppGrid are listed here. The format follows
 - The page keeps the speed of your fingers when they lift, and follows them a bit further
   per swipe.
 - Icons are about 16% larger by default.
+- Swiping is much smoother: moving the pages no longer redraws every icon on each
+  trackpad event; each page is drawn once into a GPU texture and only slid.
 
 ## [1.1.0] “Lagoon” — 2026-12-08
 

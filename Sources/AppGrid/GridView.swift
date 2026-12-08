@@ -82,8 +82,49 @@ final class ScrollMonitor: ObservableObject {
 }
 
 
+/// The live horizontal offset of the pages (see `GridView.pager`).
+final class PagerOffset: ObservableObject {
+    @Published var x: CGFloat = 0
+}
+
+/// Applies `base + store.x` as an offset. Only this small view redraws while swiping.
+struct PagerOffsetView<Content: View>: View {
+    @ObservedObject var store: PagerOffset
+    let base: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().offset(x: base + store.x)
+    }
+}
+
+/// Everything the page strip's look depends on.
+struct StripKey: Equatable {
+    let entries: [GridEntry]
+    let page: Int
+    let metrics: GridMetrics
+    let mergeTarget: String?
+    let draggingID: String?
+    let magnify: Bool
+}
+
+/// The row of pages. Redrawn only when its key changes.
+struct PagesStrip: View, Equatable {
+    let key: StripKey
+    let build: () -> AnyView
+    static func == (a: PagesStrip, b: PagesStrip) -> Bool { a.key == b.key }
+    var body: some View { build() }
+}
+
+struct BlurWhen: ViewModifier {
+    let radius: CGFloat
+    func body(content: Content) -> some View {
+        if radius > 0 { content.blur(radius: radius) } else { content }
+    }
+}
+
 /// Grid geometry shared by the main grid and the folder panel.
-struct GridMetrics {
+struct GridMetrics: Equatable {
     var cols = 7
     var rows = 5
     let gridW: CGFloat
@@ -129,7 +170,9 @@ struct GridView: View {
     @State private var page = 0
     /// Last page shown while not searching; restored on the next open and after a search.
     @AppStorage("lastPage") private var savedPage = 0
-    @State private var dragX: CGFloat = 0
+    /// Live page offset while the fingers move. Kept outside SwiftUI state on purpose:
+    /// changing it redraws only the offset, not the 100+ icons (that made swiping lag).
+    @State private var pager = PagerOffset()
     @FocusState private var searchFocused: Bool
     @StateObject private var scroll = ScrollMonitor()
     private var openFolderID: String? { model.openFolderID }
@@ -202,7 +245,8 @@ struct GridView: View {
                 }
                 // With a folder open, the grid behind is blurred and dimmed so the
                 // folder's own apps stand apart from it.
-                .blur(radius: openFolderID == nil ? 0 : folderBackdropBlur)
+                // A blur filter costs a lot even at radius 0, so it is only added with a folder open.
+                .modifier(BlurWhen(radius: openFolderID == nil ? 0 : folderBackdropBlur))
                 .allowsHitTesting(openFolderID == nil)
                 // 💡 1.08 = how much larger the icons start when the grid opens.
                 .scaleEffect(model.presented ? 1 : 1.08)
@@ -229,7 +273,7 @@ struct GridView: View {
                     onTrack: { travel in
                         guard openFolderID == nil else { return }
                         if case .reorder = dragMode { return }
-                        dragX = rubberBand(travel, m)
+                        pager.x = rubberBand(travel, m)
                     },
                     onRelease: { travel, speed in
                         if case .reorder = dragMode { return }
@@ -255,7 +299,7 @@ struct GridView: View {
         query = ""
         dragMode = .none
         mergeTarget = nil
-        dragX = 0
+        pager.x = 0
         shownAt = Date()
         page = min(max(savedPage, 0), pageCount(m) - 1)
         searchFocused = true
@@ -280,11 +324,11 @@ struct GridView: View {
         else if projected > m.pageStep * 0.25 { next = max(current - 1, 0) }
         // The page leaves at the speed the fingers had: a quick flick glides fast,
         // a slow drag settles slowly.
-        let from = dragX - CGFloat(next - current) * m.pageStep   // offset relative to the target
+        let from = pager.x - CGFloat(next - current) * m.pageStep   // offset relative to the target
         let initial = abs(from) > 1 ? -speed / from : 0
         withAnimation(.interpolatingSpring(stiffness: 120, damping: 22, initialVelocity: initial)) {
             page = next
-            dragX = 0
+            pager.x = 0
         }
     }
 
@@ -320,17 +364,23 @@ struct GridView: View {
         let current = min(page, count - 1)
         // Pages sit one screen width apart, so a neighbouring page waits just off screen and
         // slides in from the edge: no visible frame cutting the icons off at the sides.
-        return HStack(spacing: m.pageStep - m.gridW) {
-            ForEach(0..<count, id: \.self) { p in
-                // Only the visible page and its neighbours are built; the rest are empty boxes.
-                if abs(p - current) <= 1 {
-                    pageView(p, m)
-                } else {
-                    Color.clear.frame(width: m.gridW, height: m.gridH)
+        // The pages are rebuilt only when something on them changes (the key); moving them
+        // with the fingers only changes `pager.x`, which `PagerOffsetView` applies.
+        let key = StripKey(entries: visible, page: current, metrics: m, mergeTarget: mergeTarget,
+                           draggingID: draggingID, magnify: hoverMagnify && dragMode == .none)
+        let strip = PagesStrip(key: key) {
+            AnyView(HStack(spacing: m.pageStep - m.gridW) {
+                ForEach(0..<count, id: \.self) { p in
+                    // Only the visible page and its neighbours are built; the rest are empty boxes.
+                    if abs(p - current) <= 1 {
+                        pageView(p, m)
+                    } else {
+                        Color.clear.frame(width: m.gridW, height: m.gridH)
+                    }
                 }
-            }
+            })
         }
-        .offset(x: -CGFloat(current) * m.pageStep + dragX)
+        return PagerOffsetView(store: pager, base: -CGFloat(current) * m.pageStep) { strip.equatable() }
         .frame(width: m.gridW, height: m.gridH, alignment: .leading)
         .overlay(alignment: .topLeading) { draggedIcon(m) }
         // The grid area takes drags (paging) everywhere; a click that misses every icon closes.
@@ -360,6 +410,8 @@ struct GridView: View {
             }
         }
         .frame(width: m.gridW, height: m.gridH, alignment: .top)
+        // Each page is drawn into one GPU texture, so sliding it is a single cheap move.
+        .drawingGroup()
     }
 
     private func pageDots(_ m: GridMetrics) -> some View {
@@ -403,7 +455,7 @@ struct GridView: View {
             dragLocation = value.location
             updateReorder(id: id, at: value.location, m)
         case .paging:
-            dragX = value.translation.width
+            pager.x = value.translation.width
         case .none:
             break
         }
@@ -422,7 +474,7 @@ struct GridView: View {
             withAnimation(pageSpring) {
                 if dx < -m.gridW * 0.2 { page = min(current + 1, pageCount(m) - 1) }
                 else if dx > m.gridW * 0.2 { page = max(current - 1, 0) }
-                dragX = 0
+                pager.x = 0
             }
         case .none:
             break
