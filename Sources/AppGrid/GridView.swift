@@ -2,46 +2,62 @@ import SwiftUI
 import Combine
 import AppKit
 
-/// Turns horizontal trackpad swipes (and mouse wheel ticks) into page changes.
+/// Turns trackpad swipes and mouse wheel ticks into paging.
+///
+/// Trackpad: the page follows the two fingers live, until they lift. Only then is it decided
+/// whether to turn the page, so you can start towards page 2 and still go back to page 1.
+/// Mouse wheel: one tick, one page.
 final class ScrollMonitor: ObservableObject {
     private var monitor: Any?
-    private var accumulated: CGFloat = 0
-    private var consumed = false
+    private var total: CGFloat = 0
+    private var lastDelta: CGFloat = 0
+    private var axisHorizontal: Bool?
     private var lastWheel = Date.distantPast
 
-    func start(onSwipe: @escaping (Int) -> Void) {
+    /// - onTrack: total finger travel so far (negative = towards the next page).
+    /// - onRelease: final travel and the speed of the last movement.
+    /// - onWheel: +1 next page, -1 previous page.
+    func start(onTrack: @escaping (CGFloat) -> Void,
+               onRelease: @escaping (CGFloat, CGFloat) -> Void,
+               onWheel: @escaping (Int) -> Void) {
         stop()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self = self else { return event }
             let dx = event.scrollingDeltaX
             let dy = event.scrollingDeltaY
-            let delta = abs(dx) > abs(dy) ? dx : dy   // negative = next page
 
             let isWheel = event.phase.isEmpty && event.momentumPhase.isEmpty
             if isWheel {
+                let delta = abs(dx) > abs(dy) ? dx : dy
                 if abs(delta) > 0, Date().timeIntervalSince(self.lastWheel) > 0.4 {
                     self.lastWheel = Date()
-                    onSwipe(delta < 0 ? 1 : -1)
+                    onWheel(delta < 0 ? 1 : -1)
                 }
                 return event
             }
 
-            // Momentum events keep coming after the fingers lift; counting them turned
-            // one swipe into two page changes (2 -> 4). One swipe = one page.
+            // Momentum events keep coming after the fingers lift; the page decides on lift.
             if !event.momentumPhase.isEmpty { return event }
 
-            if event.phase == .began { self.accumulated = 0; self.consumed = false }
-            if !self.consumed {
-                self.accumulated += delta
-                // 💡 60 = how far two fingers travel before the page turns. Lower = more sensitive.
-                if abs(self.accumulated) > 60 {
-                    self.consumed = true
-                    onSwipe(self.accumulated < 0 ? 1 : -1)
-                }
+            if event.phase == .began || event.phase == .mayBegin {
+                self.total = 0
+                self.lastDelta = 0
+                self.axisHorizontal = nil
+            }
+            if self.axisHorizontal == nil, dx != 0 || dy != 0 {
+                self.axisHorizontal = abs(dx) >= abs(dy)
+            }
+            let delta = (self.axisHorizontal ?? true) ? dx : dy
+            if event.phase == .changed || event.phase == .began {
+                self.total += delta
+                if delta != 0 { self.lastDelta = delta }
+                onTrack(self.total)
             }
             if event.phase == .ended || event.phase == .cancelled {
-                self.accumulated = 0
-                self.consumed = false
+                onRelease(event.phase == .cancelled ? 0 : self.total, self.lastDelta)
+                self.total = 0
+                self.lastDelta = 0
+                self.axisHorizontal = nil
             }
             return event
         }
@@ -141,7 +157,8 @@ struct GridView: View {
         return nil
     }
 
-    private let pageSpring = Animation.spring(response: 0.32, dampingFraction: 0.9)
+    // 💡 Page turn feel: higher response = slower glide, lower damping = more bounce.
+    private let pageSpring = Animation.spring(response: 0.42, dampingFraction: 0.86)
     private let moveSpring = Animation.spring(response: 0.25, dampingFraction: 0.85)
 
     var body: some View {
@@ -192,12 +209,23 @@ struct GridView: View {
                 page = q.isEmpty ? min(max(savedPage, 0), pageCount(m) - 1) : 0
             }
             .onAppear {
-                scroll.start { dir in
-                    guard openFolderID == nil, dragMode == .none else { return }
-                    withAnimation(pageSpring) {
-                        page = min(max(page + dir, 0), pageCount(m) - 1)
-                    }
-                }
+                scroll.start(
+                    onTrack: { travel in
+                        guard openFolderID == nil else { return }
+                        if case .reorder = dragMode { return }
+                        dragX = rubberBand(travel, m)
+                    },
+                    onRelease: { travel, speed in
+                        if case .reorder = dragMode { return }
+                        guard openFolderID == nil else { return }
+                        settlePage(travel: travel, speed: speed, m)
+                    },
+                    onWheel: { dir in
+                        guard openFolderID == nil, dragMode == .none else { return }
+                        withAnimation(pageSpring) {
+                            page = min(max(page + dir, 0), pageCount(m) - 1)
+                        }
+                    })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -215,6 +243,29 @@ struct GridView: View {
         shownAt = Date()
         page = min(max(savedPage, 0), pageCount(m) - 1)
         searchFocused = true
+    }
+
+    /// Past the first or last page the grid only gives a little, like a rubber band.
+    private func rubberBand(_ travel: CGFloat, _ m: GridMetrics) -> CGFloat {
+        let current = min(page, pageCount(m) - 1)
+        let atStart = current == 0 && travel > 0
+        let atEnd = current == pageCount(m) - 1 && travel < 0
+        return (atStart || atEnd) ? travel / 4 : travel
+    }
+
+    /// Fingers lifted: turn the page if they went far enough (a quarter of the width) or
+    /// flicked fast enough; otherwise slide back to where it was.
+    private func settlePage(travel: CGFloat, speed: CGFloat, _ m: GridMetrics) {
+        let current = min(page, pageCount(m) - 1)
+        // 💡 0.25 = how far to swipe to turn the page; 12 = how much a quick flick counts.
+        let projected = travel + speed * 12
+        var next = current
+        if projected < -m.gridW * 0.25 { next = min(current + 1, pageCount(m) - 1) }
+        else if projected > m.gridW * 0.25 { next = max(current - 1, 0) }
+        withAnimation(pageSpring) {
+            page = next
+            dragX = 0
+        }
     }
 
     private func closeFolder() {
