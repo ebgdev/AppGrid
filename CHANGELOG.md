@@ -4,6 +4,21 @@ All notable changes to AppGrid are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] “Lagoon” — 2026-12-08
+
+### Changed
+- Only a click on an icon or its name opens the app; a click on the empty space around
+  icons (or at the edges) closes the grid instead of opening a neighbouring app.
+- Clicks in the first 0.35 s after the grid opens are ignored, so lifting the fingers
+  after the pinch can no longer open an app by accident.
+- Dragging from the empty space around icons turns the page instead of moving an icon.
+- The pinch is recognized sooner and more reliably: fingers that land or lift mid-pinch
+  no longer reset the measurement, and a slightly smaller pinch is enough.
+
+### Added
+- Icons grow a little while the pointer is over them, like the Dock
+  (Settings → Grid → Grow icon on hover).
+
 ## [1.0.0] “Lagoon” — 2026-12-07
 
 First public release.
@@ -23,4 +38,5 @@ First public release.
 - Turkish and English menus, following the system language.
 - `install.sh`, `uninstall.sh`, `make-dmg.sh` and a drag-to-Applications DMG.
 
+[1.1.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.0.0

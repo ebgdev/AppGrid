@@ -45,6 +45,7 @@ enum Prefs {
     static let rows = "rows"
     static let showLabels = "showLabels"
     static let labelColor = "labelColor"
+    static let hoverMagnify = "hoverMagnify"
 
     static let defaultBgColor = RGB(r: 0, g: 0, b: 0)
     static let defaultBgOpacity = 0.22
@@ -59,7 +60,7 @@ enum Prefs {
 
     static func resetAll() {
         let keys = [bgColor, bgOpacity, blurBackground, folderColor, folderOpacity, folderBackdropBlur,
-                    folderBackdropDim, iconScale, columns, rows, showLabels, labelColor]
+                    folderBackdropDim, iconScale, columns, rows, showLabels, labelColor, hoverMagnify]
         keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
     }
 
@@ -101,6 +102,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.rows) private var rows = Prefs.defaultRows
     @AppStorage(Prefs.showLabels) private var showLabels = true
     @AppStorage(Prefs.labelColor) private var labelColor = Prefs.defaultLabelColor
+    @AppStorage(Prefs.hoverMagnify) private var hoverMagnify = true
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
 
     var body: some View {
@@ -123,6 +125,7 @@ struct SettingsView: View {
                 Toggle(L("Uygulama adlarını göster", "Show app names"), isOn: $showLabels)
                 ColorPicker(L("Yazı rengi", "Text color"), selection: $labelColor.color, supportsOpacity: false)
                     .disabled(!showLabels)
+                Toggle(L("Üzerine gelince simgeyi büyüt", "Grow icon on hover"), isOn: $hoverMagnify)
             }
             Section(L("Genel", "General")) {
                 Toggle(L("Girişte başlat", "Open at login"), isOn: $launchAtLogin)

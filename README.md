@@ -1,7 +1,7 @@
 <p align="center"><img src="Resources/AppIcon.png" width="160" alt="AppGrid icon"></p>
 
 <h1 align="center">AppGrid</h1>
-<p align="center"><b>1.0.0 “Lagoon”</b> · by ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
+<p align="center"><b>1.1.0 “Lagoon”</b> · by ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
 
 <p align="center">
   <a href="https://github.com/ebgdev/AppGrid/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ebgdev/AppGrid"></a>
@@ -34,7 +34,7 @@ Not affiliated with or endorsed by Apple. "Launchpad" and "Spotlight" are Apple 
 
 ### A) Ready-made app (no tools needed)
 
-1. Download **AppGrid-1.0.0.dmg** from [Releases](https://github.com/ebgdev/AppGrid/releases/latest), open it and drag **AppGrid** onto **Applications**.
+1. Download **AppGrid-1.1.0.dmg** from [Releases](https://github.com/ebgdev/AppGrid/releases/latest), open it and drag **AppGrid** onto **Applications**.
 2. Open AppGrid from Applications. The first time, macOS says it can't check the developer: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
    (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/AppGrid.app`)
 3. Look for the grid icon in the menu bar. Done. 🎉

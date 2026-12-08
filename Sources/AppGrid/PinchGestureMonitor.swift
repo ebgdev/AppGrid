@@ -10,11 +10,11 @@ import Foundation
 /// System Settings → Trackpad → More Gestures, otherwise both will fire.
 enum PinchGestureMonitor {
     // Tunables
-    // 💡 Pinch opens too easily? Lower `shrinkRatio` (e.g. 0.65).
-    //    Doesn't open at all? Raise it (e.g. 0.8) or lower `minPeakSpread`.
+    // 💡 Pinch opens too easily? Lower `shrinkRatio` (e.g. 0.7).
+    //    Needs too big a pinch? Raise it (e.g. 0.85) or lower `minPeakSpread`.
     static let minFingers = 4
-    static let shrinkRatio: Float = 0.72      // fire when spread drops below 72% of its peak
-    static let minPeakSpread: Float = 0.12    // ignore tiny hand movements (normalized units)
+    static let shrinkRatio: Float = 0.78      // fire when spread drops below 78% of its peak
+    static let minPeakSpread: Float = 0.10    // ignore tiny hand movements (normalized units)
     static let trackpadAspect: Float = 1.6    // normalized x is stretched vs y on real hardware
 
     static var onPinchIn: (() -> Void)?
@@ -34,6 +34,10 @@ enum PinchGestureMonitor {
     private static var tracking = false
     private static var peakSpread: Float = 0
     private static var fired = false
+    /// Last frame's fingers by touch id, so a finger landing or lifting mid-pinch does not
+    /// throw the measurement off (that used to make some pinches go unnoticed).
+    private static var lastPoints: [Int32: (Float, Float)] = [:]
+    private static var lastSpread: Float = 0
 
     // MARK: - Start
 
@@ -71,41 +75,56 @@ enum PinchGestureMonitor {
         return 0
     }
 
-    /// MTTouch is 96 bytes: state (Int32) at offset 20, normalized x/y (Float) at 32/36.
+    /// MTTouch is 96 bytes: touch id (Int32) at 16, state (Int32) at 20,
+    /// normalized x/y (Float) at 32/36.
     private static func handle(_ data: UnsafeRawPointer, _ count: Int) {
         guard enabled else { return }
         let stride = 96
-        var xs: [Float] = []
-        var ys: [Float] = []
+        var points: [Int32: (Float, Float)] = [:]
 
         for i in 0..<count {
             let base = data + i * stride
             let state = base.load(fromByteOffset: 20, as: Int32.self)
-            guard state == 4 else { continue }   // 4 = finger touching the surface
-            xs.append(base.load(fromByteOffset: 32, as: Float.self) * trackpadAspect)
-            ys.append(base.load(fromByteOffset: 36, as: Float.self))
+            // 3 = finger landing, 4 = touching. Counting landing fingers too means the
+            // pinch is seen from its very first frame.
+            guard state == 3 || state == 4 else { continue }
+            let id = base.load(fromByteOffset: 16, as: Int32.self)
+            points[id] = (base.load(fromByteOffset: 32, as: Float.self) * trackpadAspect,
+                          base.load(fromByteOffset: 36, as: Float.self))
         }
 
         lock.lock()
         defer { lock.unlock() }
 
-        if xs.count < 2 {                         // hand lifted: reset
+        if points.count < 2 {                     // hand lifted: reset
             tracking = false
             fired = false
             peakSpread = 0
+            lastPoints = [:]
+            lastSpread = 0
             return
         }
-        guard xs.count >= minFingers else { return }
 
-        let cx = xs.reduce(0, +) / Float(xs.count)
-        let cy = ys.reduce(0, +) / Float(ys.count)
-        var total: Float = 0
-        for i in 0..<xs.count {
-            let dx = xs[i] - cx
-            let dy = ys[i] - cy
-            total += (dx * dx + dy * dy).squareRoot()
+        let spread = Self.spread(Array(points.values))
+        defer {
+            lastPoints = points
+            lastSpread = spread
         }
-        let spread = total / Float(xs.count)
+
+        let ids = Set(points.keys)
+        let lastIDs = Set(lastPoints.keys)
+        if tracking, ids != lastIDs {
+            if ids.isSubset(of: lastIDs), lastSpread > 0 {
+                // A finger lifted: rescale the peak to the fingers that are still down,
+                // measured where they were a frame ago, and keep going.
+                let before = Self.spread(ids.compactMap { lastPoints[$0] })
+                peakSpread *= before / lastSpread
+            } else {
+                tracking = false                  // a finger landed: start measuring again
+            }
+        }
+
+        guard points.count >= minFingers else { return }
 
         if !tracking {
             tracking = true
@@ -118,5 +137,17 @@ enum PinchGestureMonitor {
             fired = true
             DispatchQueue.main.async { onPinchIn?() }
         }
+    }
+
+    /// Average distance of the fingers from their centre.
+    private static func spread(_ pts: [(Float, Float)]) -> Float {
+        guard !pts.isEmpty else { return 0 }
+        let n = Float(pts.count)
+        let cx = pts.reduce(0) { $0 + $1.0 } / n
+        let cy = pts.reduce(0) { $0 + $1.1 } / n
+        return pts.reduce(0) { acc, p in
+            let dx = p.0 - cx, dy = p.1 - cy
+            return acc + (dx * dx + dy * dy).squareRoot()
+        } / n
     }
 }

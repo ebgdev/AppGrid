@@ -74,6 +74,15 @@ struct GridMetrics {
         return row * cols + col
     }
 
+    /// True when `p` is on the icon or the name of its cell, not the empty margin around it.
+    /// Only these spots open an app; a click anywhere else closes the grid.
+    func isOnIcon(_ p: CGPoint) -> Bool {
+        let c = iconCenter(ofSlot: slot(at: p))
+        let half = iconSize / 2 + 4
+        let below = showLabels ? 24.0 : 4.0
+        return abs(p.x - c.x) <= half && p.y >= c.y - half && p.y <= c.y + iconSize / 2 + below
+    }
+
     /// Centre of the icon (not the whole cell) of a slot. The label sits under the icon.
     func iconCenter(ofSlot s: Int) -> CGPoint {
         CGPoint(x: CGFloat(s % cols) * cellW + cellW / 2,
@@ -102,6 +111,10 @@ struct GridView: View {
     @AppStorage(Prefs.columns) private var columns = Prefs.defaultColumns
     @AppStorage(Prefs.rows) private var rows = Prefs.defaultRows
     @AppStorage(Prefs.showLabels) private var showLabels = true
+    @AppStorage(Prefs.hoverMagnify) private var hoverMagnify = true
+    /// When the grid last appeared. Clicks in the first moments are ignored: lifting the
+    /// fingers after the pinch can register as a tap and open whatever is under the pointer.
+    @State private var shownAt = Date()
 
     // One drag gesture on the pager: it reorders (began on an icon) or turns the page
     // (began on empty space). Holding an app over the middle of another icon makes a folder.
@@ -196,6 +209,7 @@ struct GridView: View {
         dragMode = .none
         mergeTarget = nil
         dragX = 0
+        shownAt = Date()
         page = min(max(savedPage, 0), pageCount(m) - 1)
         searchFocused = true
     }
@@ -244,6 +258,9 @@ struct GridView: View {
         .frame(width: m.gridW, height: m.gridH, alignment: .leading)
         .clipped()
         .overlay(alignment: .topLeading) { draggedIcon(m) }
+        // The grid area takes drags (paging) everywhere; a click that misses every icon closes.
+        .contentShape(Rectangle())
+        .onTapGesture { onClose() }
         .coordinateSpace(name: "grid")
         .highPriorityGesture(
             DragGesture(minimumDistance: 8, coordinateSpace: .named("grid"))
@@ -262,7 +279,8 @@ struct GridView: View {
         return LazyVGrid(columns: columns, spacing: 0) {
             ForEach(slice) { entry in
                 EntryCell(entry: entry, iconSize: m.iconSize, cellH: m.cellH,
-                          highlighted: mergeTarget == entry.id, showLabel: m.showLabels) { open(entry) }
+                          highlighted: mergeTarget == entry.id, showLabel: m.showLabels,
+                          magnify: hoverMagnify && dragMode == .none) { open(entry) }
                     .opacity(draggingID == entry.id ? 0 : 1)
             }
         }
@@ -298,7 +316,8 @@ struct GridView: View {
     private func dragChanged(_ value: DragGesture.Value, _ m: GridMetrics) {
         if dragMode == .none {
             let start = min(page, pageCount(m) - 1) * m.perPage + m.slot(at: value.startLocation)
-            if query.isEmpty, start < model.entries.count {
+            // Only a drag that starts on an icon moves it; from the margins it turns the page.
+            if query.isEmpty, start < model.entries.count, m.isOnIcon(value.startLocation) {
                 dragMode = .reorder(model.entries[start].id)
             } else {
                 dragMode = .paging
@@ -388,6 +407,8 @@ struct GridView: View {
     // MARK: - Actions
 
     private func open(_ entry: GridEntry) {
+        // 💡 0.35 s after opening, clicks are ignored (see `shownAt`).
+        guard Date().timeIntervalSince(shownAt) > 0.35 else { return }
         switch entry {
         case .app(let app): launch(app)
         case .folder(let f):
@@ -568,13 +589,18 @@ struct EntryCell: View {
     let cellH: CGFloat
     let highlighted: Bool
     var showLabel = true
+    /// Grow the icon a little while the pointer is over it, like the Dock.
+    var magnify = true
     let action: () -> Void
     @AppStorage(Prefs.labelColor) private var labelColor = Prefs.defaultLabelColor
+    @State private var hovered = false
 
     var body: some View {
         VStack(spacing: 8) {
             EntryIcon(entry: entry, size: iconSize)
-                .scaleEffect(highlighted ? 1.15 : 1)
+                // 💡 1.12 = how much a hovered icon grows. Only a scale (GPU), so it costs nothing.
+                .scaleEffect(highlighted ? 1.15 : (hovered && magnify ? 1.12 : 1))
+                .animation(.spring(response: 0.22, dampingFraction: 0.7), value: hovered)
                 .background(
                     RoundedRectangle(cornerRadius: iconSize * 0.25, style: .continuous)
                         .fill(Color.white.opacity(highlighted ? 0.25 : 0))
@@ -590,9 +616,11 @@ struct EntryCell: View {
                     .padding(.horizontal, 4)
             }
         }
+        // Only the icon and its name are clickable, not the empty margin of the cell.
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .onTapGesture(perform: action)
         .frame(maxWidth: .infinity)
         .frame(height: cellH, alignment: .center)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: action)
     }
 }
