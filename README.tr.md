@@ -13,7 +13,7 @@
 
 *[English](README.md)*
 
-<p align="center"><img src="docs/screenshot.jpg" alt="Bir uygulama sayfası ve bir klasör gösteren AppGrid" width="100%"></p>
+<p align="center"><img src="docs/hero.jpg" alt="Bir uygulama sayfası ve bir klasör gösteren AppGrid" width="100%"></p>
 
 macOS için eski Launchpad tarzında tam ekran uygulama ızgarası: bulanık arka plan, sayfalı simge ızgarası, arama, klasörler ve trackpad'de sıkıştırarak açma.
 
