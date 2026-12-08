@@ -1,7 +1,7 @@
 <p align="center"><img src="Resources/AppIcon.png" width="160" alt="AppGrid simgesi"></p>
 
 <h1 align="center">AppGrid</h1>
-<p align="center"><b>1.1.0 “Lagoon”</b> · ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
+<p align="center"><b>1.2.0 “Lagoon”</b> · ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
 
 <p align="center">
   <a href="https://github.com/ebgdev/AppGrid/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ebgdev/AppGrid"></a>
@@ -34,7 +34,7 @@ Apple ile bağlantılı değildir ve Apple tarafından onaylanmamıştır. "Laun
 
 ### A) Hazır uygulama (hiçbir araç gerekmez)
 
-1. **AppGrid-1.1.0.dmg** dosyasını [Releases](https://github.com/ebgdev/AppGrid/releases/latest) sayfasından indir, aç, **AppGrid**'i **Applications** klasörüne sürükle.
+1. **AppGrid-1.2.0.dmg** dosyasını [Releases](https://github.com/ebgdev/AppGrid/releases/latest) sayfasından indir, aç, **AppGrid**'i **Applications** klasörüne sürükle.
 2. AppGrid'i Uygulamalar'dan aç. İlk seferde macOS geliştiriciyi doğrulayamadığını söyler: **Sistem Ayarları → Gizlilik ve Güvenlik**'i aç, aşağı kaydır ve **Yine de Aç**'a tıkla.
    (Ya da Terminal'de: `xattr -dr com.apple.quarantine /Applications/AppGrid.app`)
 3. Menü çubuğunda ızgara simgesini gör. Bu kadar. 🎉

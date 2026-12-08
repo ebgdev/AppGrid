@@ -11,7 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: GridWindow?
     private var statusItem: NSStatusItem?
     private let model = GridModel()
-    private var visible = false
+    private var visible = false {
+        didSet { PinchGestureMonitor.gridVisible = visible }
+    }
     private var blurView: NSVisualEffectView?
     private var settingsWindow: NSWindow?
     private var keyMonitor: Any?
@@ -37,7 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                name: NSApplication.didResignActiveNotification, object: nil)
 
         PinchGestureMonitor.enabled = GestureMode.current.appGridEnabled
-        PinchGestureMonitor.onPinchIn = { [weak self] in self?.toggle() }
+        // Like Launchpad: fingers together opens, fingers apart closes.
+        PinchGestureMonitor.onPinchIn = { [weak self] in self?.show() }
+        PinchGestureMonitor.onPinchOut = { [weak self] in self?.hide() }
         if !PinchGestureMonitor.start() {
             NSLog("AppGrid: could not start multitouch monitoring; use the menu bar item instead.")
         }
@@ -127,11 +131,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
 
+        // The desktop blurs and darkens while the icons settle from slightly larger,
+        // the way Launchpad opens.
+        model.presented = false
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.12
+            ctx.duration = Self.openDuration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             w.animator().alphaValue = 1
         }
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: Self.openDuration)) { self.model.presented = true }
+        }
     }
+
+    // 💡 How long opening and closing take, in seconds. Launchpad is about 0.35 / 0.25.
+    static let openDuration = 0.35
+    static let closeDuration = 0.25
 
     func hide(animated: Bool = true) {
         guard visible, let w = window else { return }
@@ -140,12 +155,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !animated {
             w.alphaValue = 0
             w.orderOut(nil)
+            model.presented = false
             NSApp.presentationOptions = []
             return
         }
 
+        withAnimation(.easeIn(duration: Self.closeDuration)) { model.presented = false }
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.1
+            ctx.duration = Self.closeDuration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             w.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             guard let self = self, !self.visible else { return }

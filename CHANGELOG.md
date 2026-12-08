@@ -4,6 +4,15 @@ All notable changes to AppGrid are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-09
+
+### Added
+- Spreading the fingers apart closes the grid, like Launchpad (fingers together still opens it).
+
+### Changed
+- Opening and closing are slower and smoother: the desktop blurs and darkens gradually
+  while the icons settle from slightly larger (0.35 s open, 0.25 s close).
+
 ## [1.1.0] “Lagoon” — 2026-12-08
 
 ### Changed
@@ -41,5 +50,6 @@ First public release.
 - Turkish and English menus, following the system language.
 - `install.sh`, `uninstall.sh`, `make-dmg.sh` and a drag-to-Applications DMG.
 
+[1.2.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.0.0

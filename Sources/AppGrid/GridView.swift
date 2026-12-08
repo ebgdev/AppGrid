@@ -171,6 +171,9 @@ struct GridView: View {
                 // folder's own apps stand apart from it.
                 .blur(radius: openFolderID == nil ? 0 : folderBackdropBlur)
                 .allowsHitTesting(openFolderID == nil)
+                // 💡 1.08 = how much larger the icons start when the grid opens.
+                .scaleEffect(model.presented ? 1 : 1.08)
+                .opacity(model.presented ? 1 : 0)
 
                 if let fid = openFolderID, model.folder(fid) != nil {
                     Color.black.opacity(folderBackdropDim)

@@ -60,6 +60,9 @@ final class GridModel: ObservableObject {
     @Published private(set) var showCount = 0
     /// The folder shown open on top of the grid, if any.
     @Published var openFolderID: String?
+    /// False while the grid is opening or closing: the icons are drawn a little larger
+    /// and transparent, then animate to their place.
+    @Published var presented = false
 
     private let defaults: UserDefaults
     private var scanned: [AppItem] = []

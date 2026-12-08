@@ -18,8 +18,13 @@ enum PinchGestureMonitor {
     static let trackpadAspect: Float = 1.6    // normalized x is stretched vs y on real hardware
 
     static var onPinchIn: (() -> Void)?
+    /// Spreading the fingers apart again (closes the grid, like Launchpad).
+    static var onPinchOut: (() -> Void)?
+    // 💡 Spread must grow to 1 / shrinkRatio (≈ 128%) of its smallest value to count as "out".
     /// When false, touches are ignored (the system gesture handles the pinch instead).
     static var enabled = true
+    /// Set by the app: only "in" is looked for while the grid is hidden, only "out" while it is shown.
+    static var gridVisible = false
 
     // C function pointer types for the private API
     private typealias ContactCallback = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32
@@ -34,6 +39,8 @@ enum PinchGestureMonitor {
     private static var tracking = false
     private static var peakSpread: Float = 0
     private static var fired = false
+    private static var troughSpread: Float = 0
+    private static var firedOut = false
     /// Last frame's fingers by touch id, so a finger landing or lifting mid-pinch does not
     /// throw the measurement off (that used to make some pinches go unnoticed).
     private static var lastPoints: [Int32: (Float, Float)] = [:]
@@ -99,7 +106,9 @@ enum PinchGestureMonitor {
         if points.count < 2 {                     // hand lifted: reset
             tracking = false
             fired = false
+            firedOut = false
             peakSpread = 0
+            troughSpread = 0
             lastPoints = [:]
             lastSpread = 0
             return
@@ -119,6 +128,7 @@ enum PinchGestureMonitor {
                 // measured where they were a frame ago, and keep going.
                 let before = Self.spread(ids.compactMap { lastPoints[$0] })
                 peakSpread *= before / lastSpread
+                troughSpread *= before / lastSpread
             } else {
                 tracking = false                  // a finger landed: start measuring again
             }
@@ -129,13 +139,23 @@ enum PinchGestureMonitor {
         if !tracking {
             tracking = true
             peakSpread = spread
+            troughSpread = spread
         } else {
             peakSpread = max(peakSpread, spread)
+            troughSpread = min(troughSpread, spread)
         }
 
-        if !fired, peakSpread > minPeakSpread, spread < peakSpread * shrinkRatio {
+        // In: the fingers come together.
+        // One gesture per touch: a pinch that opened the grid cannot also close it when the
+        // fingers relax, and the other way round.
+        if !gridVisible, !fired, peakSpread > minPeakSpread, spread < peakSpread * shrinkRatio {
             fired = true
             DispatchQueue.main.async { onPinchIn?() }
+        }
+        // Out: the fingers move apart.
+        if gridVisible, !firedOut, !fired, spread > minPeakSpread, spread * shrinkRatio > troughSpread {
+            firedOut = true
+            DispatchQueue.main.async { onPinchOut?() }
         }
     }
 
