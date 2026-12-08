@@ -4,3 +4,4 @@ build/
 *.xcodeproj/xcuserdata/
 .swiftpm/
 dist/
+Resources/dmg/background*.png
