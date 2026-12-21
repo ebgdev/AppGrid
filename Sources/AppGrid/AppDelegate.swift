@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusItem()
+        setupEditMenu()
 
         // Load everything once at launch so opening the grid is instant:
         // the app list, the icons (in the background) and the window itself.
@@ -240,6 +241,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.orderOut(nil)
             NSApp.presentationOptions = []
         })
+    }
+
+    // MARK: - Edit menu
+
+    /// ⌘A, ⌘C, ⌘V, ⌘X, ⌘Z in the search field only work through an Edit menu. AppGrid has
+    /// no menu bar of its own, so this one is never shown; it only carries the shortcuts.
+    private func setupEditMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        appItem.submenu = NSMenu()
+        main.addItem(appItem)
+
+        let edit = NSMenu(title: L("Düzen", "Edit"))
+        edit.addItem(withTitle: L("Geri Al", "Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: L("Yinele", "Redo"), action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: L("Kes", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: L("Kopyala", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: L("Yapıştır", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: L("Tümünü Seç", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editItem = NSMenuItem()
+        editItem.submenu = edit
+        main.addItem(editItem)
+        NSApp.mainMenu = main
     }
 
     // MARK: - Menu bar item (fallback trigger)

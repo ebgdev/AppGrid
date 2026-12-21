@@ -665,7 +665,10 @@ struct GridView: View {
     private func startArrowKeys(_ m: GridMetrics) {
         if let a = arrowMonitor { NSEvent.removeMonitor(a) }
         arrowMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
-            guard e.window is GridWindow, isSearching, model.pendingDelete == nil, openFolderID == nil else { return e }
+            // Plain arrows only: ⌘/⌥/⇧ + arrow keep their usual text editing meaning.
+            let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard mods.isEmpty, e.window is GridWindow, isSearching,
+                  model.pendingDelete == nil, openFolderID == nil else { return e }
             let step: Int
             switch e.keyCode {
             case 123: step = -1           // left
