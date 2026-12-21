@@ -31,7 +31,7 @@ Not affiliated with or endorsed by Apple. "Launchpad" and "Spotlight" are Apple 
 - **Settings** (menu bar item → **Settings…**): background color and opacity, desktop blur, folder panel color and opacity, how much the grid behind an open folder is blurred and dimmed, icon size, columns and rows, app names on or off, text color, open at login.
 - **New apps** get a blue dot before their name until you open them.
 - **Delete App Store apps**: hold an icon until the icons wiggle, click the **×** and confirm. The app goes to the Trash (your Mac may ask for your password). Esc or a click stops the wiggling.
-- **Show in Dock** (Settings → General): click the Dock icon to open the grid, like Launchpad. Right-click it → Options → Keep in Dock to pin it.
+- **Show in Dock**: offered at first launch, or turn it on from the menu bar icon → **Show in Dock** (or Settings → General). AppGrid is added to the Dock for you; click it to open the grid, like Launchpad.
 - **Update check**: a blue dot on the menu bar icon (and a badge on the Dock icon) when a new version is out, no pop-ups. Its only network request is a daily read of this repo's latest release; turn it off in Settings.
 - Opens on the screen the pointer is on, on the page you last looked at.
 - Fast: the window is built once, icons are prepared in the background at launch, and only the visible page and its neighbours are drawn.

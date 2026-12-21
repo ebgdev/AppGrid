@@ -47,6 +47,8 @@ enum Prefs {
     static let labelColor = "labelColor"
     static let hoverMagnify = "hoverMagnify"
     static let showInDock = "showInDock"
+    /// The first-launch "Add to Dock" offer was shown.
+    static let dockOffered = "dockOffered"
     static let checkUpdates = "checkUpdates"
 
     static let defaultBgColor = RGB(r: 0, g: 0, b: 0)

@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updateItem: NSMenuItem?
     private var updateWatch: AnyCancellable?
     private var lastDockSetting: Bool?
+    private var dockMenuItem: NSMenuItem?
+    private var dockOfferWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusItem()
@@ -44,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                name: NSApplication.didResignActiveNotification, object: nil)
 
         applyDockSetting()
+        offerDockOnce()
         updateWatch = UpdateChecker.shared.$available.sink { [weak self] v in self?.showUpdate(v) }
         UpdateChecker.shared.start()
 
@@ -135,10 +138,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applyDockSetting() {
         let on = UserDefaults.standard.bool(forKey: Prefs.showInDock)
         guard on != lastDockSetting else { return }
+        let first = lastDockSetting == nil
         lastDockSetting = on
         NSApp.setActivationPolicy(on ? .regular : .accessory)
         if on { NSApp.applicationIconImage = NSImage(named: "AppIcon") }
+        // A real change (not the launch itself): keep AppGrid in the Dock, or take it out.
+        if !first { on ? DockPin.pin() : DockPin.unpin() }
+        dockMenuItem?.state = on ? .on : .off
         showUpdate(UpdateChecker.shared.available)
+    }
+
+    /// The first time AppGrid starts: offer to add it to the Dock (recommended).
+    private func offerDockOnce() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: Prefs.dockOffered) else { return }
+        d.set(true, forKey: Prefs.dockOffered)
+        guard !d.bool(forKey: Prefs.showInDock) else { return }   // already in the Dock
+        let view = DockOfferView(
+            onAdd: { [weak self] in
+                UserDefaults.standard.set(true, forKey: Prefs.showInDock)
+                self?.dockOfferWindow?.close()
+            },
+            onSkip: { [weak self] in self?.dockOfferWindow?.close() })
+        let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+        w.title = "AppGrid"
+        w.styleMask = [.titled, .closable]
+        w.isReleasedWhenClosed = false
+        w.level = .floating
+        w.center()
+        dockOfferWindow = w
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func toggleDock() {
+        let d = UserDefaults.standard
+        d.set(!d.bool(forKey: Prefs.showInDock), forKey: Prefs.showInDock)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -295,6 +330,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(gestureItem)
         updateGestureChecks()
 
+        let dockItem = menu.addItem(withTitle: L("Dock'ta Göster", "Show in Dock"), action: #selector(toggleDock), keyEquivalent: "")
+        dockItem.state = UserDefaults.standard.bool(forKey: Prefs.showInDock) ? .on : .off
+        dockMenuItem = dockItem
         menu.addItem(withTitle: L("Ayarlar…", "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(withTitle: L("AppGrid Hakkında", "About AppGrid"), action: #selector(showAbout), keyEquivalent: "")
         menu.addItem(.separator())
