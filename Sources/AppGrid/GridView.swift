@@ -274,7 +274,7 @@ struct GridView: View {
     }
 
     // 💡 Page turn feel: higher response = slower glide, lower damping = more bounce.
-    private let pageSpring = Animation.spring(response: 0.42, dampingFraction: 0.86)
+    private let pageSpring = Animation.spring(response: 0.3, dampingFraction: 0.88)
     private let moveSpring = Animation.spring(response: 0.25, dampingFraction: 0.85)
 
     var body: some View {
@@ -386,20 +386,20 @@ struct GridView: View {
         return (atStart || atEnd) ? travel / 4 : travel
     }
 
-    /// Fingers lifted: turn the page if they went far enough (a quarter of the width) or
+    /// Fingers lifted: turn the page if they went far enough (about a fifth of the width) or
     /// flicked fast enough; otherwise slide back to where it was.
     private func settlePage(travel: CGFloat, speed: CGFloat, _ m: GridMetrics) {
         let current = min(page, pageCount(m) - 1)
-        // 💡 0.25 = how far to swipe to turn the page; 0.15 s = how much a quick flick counts.
-        let projected = travel + speed * 0.15
+        // 💡 0.18 = how far to swipe to turn the page; 0.2 s = how much a quick flick counts.
+        let projected = travel + speed * 0.2
         var next = current
-        if projected < -m.pageStep * 0.25 { next = min(current + 1, pageCount(m) - 1) }
-        else if projected > m.pageStep * 0.25 { next = max(current - 1, 0) }
+        if projected < -m.pageStep * 0.18 { next = min(current + 1, pageCount(m) - 1) }
+        else if projected > m.pageStep * 0.18 { next = max(current - 1, 0) }
         // The page leaves at the speed the fingers had: a quick flick glides fast,
         // a slow drag settles slowly.
         let from = pager.x - CGFloat(next - current) * m.pageStep   // offset relative to the target
         let initial = abs(from) > 1 ? -speed / from : 0
-        withAnimation(.interpolatingSpring(stiffness: 120, damping: 22, initialVelocity: initial)) {
+        withAnimation(.interpolatingSpring(stiffness: 240, damping: 31, initialVelocity: initial)) {
             page = next
             pager.x = 0
         }
