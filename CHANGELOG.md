@@ -11,7 +11,9 @@ All notable changes to AppGrid are listed here. The format follows
   A newer version shows as a blue dot on the menu bar icon (and a badge on the Dock icon),
   a "New version" line in the menu and a small note under the search field. No pop-ups.
   Turn it off in Settings → General → Check for updates.
-- Automatic updates (asked once, recommended): AppGrid downloads the new release from
+- A three-step welcome at first launch: keep AppGrid updated silently and open at login
+  (both on by default), add it to the Dock, and star or sponsor the project.
+- Automatic updates (asked in the welcome, recommended): AppGrid downloads the new release from
   GitHub, checks it (same app, expected version, valid signature), swaps it in and
   restarts when the grid is closed. Settings → General → Install updates automatically.
 - Sponsor links: "Sponsor AppGrid ♥" in the menu bar menu, in Settings and in the welcome

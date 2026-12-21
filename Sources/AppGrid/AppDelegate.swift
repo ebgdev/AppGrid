@@ -155,24 +155,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showUpdate(UpdateChecker.shared.available)
     }
 
-    /// The first time AppGrid starts: offer to add it to the Dock and to install updates
-    /// by itself (both recommended). Each question is asked only once.
+    /// The first time AppGrid starts: the three-step welcome (updates and login, Dock,
+    /// star or sponsor). Shown once.
     private func offerDockOnce() {
         let d = UserDefaults.standard
-        let askDock = !d.bool(forKey: Prefs.dockOffered) && !d.bool(forKey: Prefs.showInDock)
-        let askUpdates = !d.bool(forKey: Prefs.autoUpdateAsked)
+        guard !d.bool(forKey: Prefs.onboardingDone) else { return }
+        d.set(true, forKey: Prefs.onboardingDone)
         d.set(true, forKey: Prefs.dockOffered)
         d.set(true, forKey: Prefs.autoUpdateAsked)
-        guard askDock || askUpdates else { return }
-        let view = WelcomeView(askDock: askDock, askUpdates: askUpdates) { [weak self] dock, updates in
-            if askUpdates { UserDefaults.standard.set(updates, forKey: Prefs.autoUpdate) }
-            if dock { UserDefaults.standard.set(true, forKey: Prefs.showInDock) }
+        let view = OnboardingView(showDockStep: !d.bool(forKey: Prefs.showInDock)) { [weak self] in
             self?.dockOfferWindow?.close()
-            if updates, let v = UpdateChecker.shared.available { UpdateChecker.shared.install(v) }
         }
         let w = NSWindow(contentViewController: NSHostingController(rootView: view))
-        w.title = "AppGrid"
-        w.styleMask = [.titled, .closable]
+        w.styleMask = [.titled, .closable, .fullSizeContentView]
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
+        w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.level = .floating
         w.center()

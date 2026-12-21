@@ -52,6 +52,8 @@ enum Prefs {
     /// Install new versions in the background (asked once at first launch).
     static let autoUpdate = "autoUpdate"
     static let autoUpdateAsked = "autoUpdateAsked"
+    /// The three-step welcome was shown.
+    static let onboardingDone = "onboardingDone"
     static let sponsorURL = URL(string: "https://github.com/sponsors/ebgdev")!
     static let checkUpdates = "checkUpdates"
 
@@ -84,6 +86,13 @@ enum Prefs {
 enum LaunchAtLogin {
     static var isEnabled: Bool {
         SMAppService.mainApp.status == .enabled
+    }
+
+    /// Starts at login one way or another: the login item, or the LaunchAgent that
+    /// install.sh adds.
+    static var startsAtLogin: Bool {
+        isEnabled || FileManager.default.fileExists(
+            atPath: NSHomeDirectory() + "/Library/LaunchAgents/dev.appgrid.AppGrid.plist")
     }
 
     static func set(_ on: Bool) {
