@@ -98,7 +98,9 @@ struct OnboardingView: View {
             Spacer(minLength: 16)
             primary(L("Devam", "Continue")) {
                 UserDefaults.standard.set(autoUpdate, forKey: Prefs.autoUpdate)
-                if openAtLogin != LaunchAtLogin.startsAtLogin { LaunchAtLogin.set(openAtLogin) }
+                // The real login item (System Settings → General → Login Items), even if the
+                // older LaunchAgent from install.sh also starts AppGrid.
+                if openAtLogin != LaunchAtLogin.isEnabled { LaunchAtLogin.set(openAtLogin) }
                 if autoUpdate, let v = UpdateChecker.shared.available { UpdateChecker.shared.install(v) }
                 next()
             }
