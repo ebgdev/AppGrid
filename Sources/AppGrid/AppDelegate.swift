@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 
 /// Borderless windows refuse key status by default; we need it for the search field.
 final class GridWindow: NSWindow {
@@ -17,6 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var blurView: NSVisualEffectView?
     private var settingsWindow: NSWindow?
     private var keyMonitor: Any?
+    private var updateItem: NSMenuItem?
+    private var updateWatch: AnyCancellable?
+    private var lastDockSetting: Bool?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusItem()
@@ -37,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                           name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(closeForSwitch),
                                                name: NSApplication.didResignActiveNotification, object: nil)
+
+        applyDockSetting()
+        updateWatch = UpdateChecker.shared.$available.sink { [weak self] v in self?.showUpdate(v) }
+        UpdateChecker.shared.start()
 
         PinchGestureMonitor.enabled = GestureMode.current.appGridEnabled
         // Like Launchpad: fingers together opens, fingers apart closes.
@@ -107,7 +115,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func defaultsChanged() {
-        DispatchQueue.main.async { self.applyBlurSetting() }
+        DispatchQueue.main.async {
+            self.applyBlurSetting()
+            self.applyDockSetting()
+            if !UpdateChecker.shared.enabled, UpdateChecker.shared.available != nil { UpdateChecker.shared.check() }
+        }
+    }
+
+    // MARK: - Dock
+
+    /// Settings → Show in Dock: AppGrid gets a Dock icon (right-click it → Options →
+    /// Keep in Dock to pin it). Clicking it, or opening AppGrid again from Spotlight or
+    /// Finder, shows the grid, like Launchpad.
+    private func applyDockSetting() {
+        let on = UserDefaults.standard.bool(forKey: Prefs.showInDock)
+        guard on != lastDockSetting else { return }
+        lastDockSetting = on
+        NSApp.setActivationPolicy(on ? .regular : .accessory)
+        if on { NSApp.applicationIconImage = NSImage(named: "AppIcon") }
+        showUpdate(UpdateChecker.shared.available)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        toggle()
+        return false
+    }
+
+    // MARK: - Updates
+
+    /// A quiet sign that a new version is out: a dot on the menu bar icon and the Dock
+    /// icon, and a menu line that opens the release page. No pop-up.
+    private func showUpdate(_ version: String?) {
+        let symbol = NSImage(systemSymbolName: "square.grid.3x3.fill", accessibilityDescription: "AppGrid")
+        if version != nil, let base = symbol {
+            let config = NSImage.SymbolConfiguration(paletteColors: [.systemBlue])
+            let dot = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+            let size = NSSize(width: 18, height: 16)
+            let img = NSImage(size: size, flipped: false) { rect in
+                base.draw(in: NSRect(x: 0, y: 1, width: 14, height: 14))
+                dot?.draw(in: NSRect(x: 11, y: 9, width: 7, height: 7))
+                return true
+            }
+            statusItem?.button?.image = img
+        } else {
+            symbol?.isTemplate = true
+            statusItem?.button?.image = symbol
+        }
+        NSApp.dockTile.badgeLabel = version == nil ? nil : "1"
+
+        if let v = version {
+            updateItem?.title = L("Yeni sürüm: \(v) — İndir…", "New version: \(v) — Download…")
+            updateItem?.isHidden = false
+        } else {
+            updateItem?.isHidden = true
+        }
+    }
+
+    @objc private func openReleasePage() {
+        NSWorkspace.shared.open(UpdateChecker.shared.releasesURL)
     }
 
     private func applyBlurSetting() {
@@ -179,6 +245,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "square.grid.3x3.fill", accessibilityDescription: "AppGrid")
 
         let menu = NSMenu()
+        let update = menu.addItem(withTitle: "", action: #selector(openReleasePage), keyEquivalent: "")
+        update.isHidden = true
+        updateItem = update
         menu.addItem(withTitle: L("Uygulamaları Göster", "Show Apps"), action: #selector(showFromMenu), keyEquivalent: "")
         menu.addItem(withTitle: L("Sıralamayı Sıfırla", "Reset App Order"), action: #selector(resetOrder), keyEquivalent: "")
         menu.addItem(.separator())

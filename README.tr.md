@@ -1,7 +1,7 @@
 <p align="center"><img src="Resources/AppIcon.png" width="160" alt="AppGrid simgesi"></p>
 
 <h1 align="center">AppGrid</h1>
-<p align="center"><b>1.2.0 “Lagoon”</b> · ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
+<p align="center"><b>1.3.0 “Lagoon”</b> · ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
 
 <p align="center">
   <a href="https://github.com/ebgdev/AppGrid/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ebgdev/AppGrid"></a>
@@ -29,6 +29,8 @@ Apple ile bağlantılı değildir ve Apple tarafından onaylanmamıştır. "Laun
 - **Arama**: yazdıkça arar, klasörlerin içindekileri de bulur. Return ilk sonucu açar.
 - **Esc**: açık klasörü kapatır, yoksa ızgarayı anında kapatır.
 - **Ayarlar** (menü çubuğu simgesi → **Ayarlar…**): arka plan rengi ve koyuluğu, masaüstü bulanıklığı, klasör paneli rengi ve opaklığı, klasör açıkken arkadaki ızgaranın ne kadar bulanık ve karanlık olacağı, simge boyutu, sütun ve satır sayısı, uygulama adlarını gösterme, yazı rengi, girişte başlatma.
+- **Dock'ta göster** (Ayarlar → Genel): Dock simgesine tıklayınca ızgara açılır, Launchpad gibi. Sabitlemek için simgeye sağ tıkla → Seçenekler → Dock'ta Tut.
+- **Güncelleme denetimi**: yeni sürüm çıkınca menü çubuğu simgesinde mavi bir nokta (Dock simgesinde rozet) görünür, açılır pencere yok. Tek ağ isteği, bu deponun son sürümüne günde bir kez bakmaktır; Ayarlar'dan kapatılabilir.
 - İşaretçinin olduğu ekranda ve en son baktığın sayfada açılır.
 - Hızlı: pencere bir kez kurulur, simgeler açılışta arka planda hazırlanır, yalnızca görünen sayfa ve komşuları çizilir.
 - Menü, sistem diline göre Türkçe ya da İngilizce.
@@ -37,7 +39,7 @@ Apple ile bağlantılı değildir ve Apple tarafından onaylanmamıştır. "Laun
 
 ### A) Hazır uygulama (hiçbir araç gerekmez)
 
-1. **AppGrid-1.2.0.dmg** dosyasını [Releases](https://github.com/ebgdev/AppGrid/releases/latest) sayfasından indir, aç, **AppGrid**'i **Applications** klasörüne sürükle.
+1. **AppGrid-1.3.0.dmg** dosyasını [Releases](https://github.com/ebgdev/AppGrid/releases/latest) sayfasından indir, aç, **AppGrid**'i **Applications** klasörüne sürükle.
 2. AppGrid'i Uygulamalar'dan aç. İlk seferde macOS geliştiriciyi doğrulayamadığını söyler: **Sistem Ayarları → Gizlilik ve Güvenlik**'i aç, aşağı kaydır ve **Yine de Aç**'a tıkla.
    (Ya da Terminal'de: `xattr -dr com.apple.quarantine /Applications/AppGrid.app`)
 3. Menü çubuğunda ızgara simgesini gör. Bu kadar. 🎉

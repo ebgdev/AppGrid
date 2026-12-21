@@ -4,6 +4,17 @@ All notable changes to AppGrid are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-09
+
+### Added
+- Update check: at launch and once a day AppGrid reads the latest release on GitHub.
+  A newer version shows as a blue dot on the menu bar icon (and a badge on the Dock icon),
+  a "New version" line in the menu and a small note under the search field. No pop-ups.
+  Turn it off in Settings → General → Check for updates.
+- Show in Dock (Settings → General): AppGrid gets a Dock icon; clicking it, or opening
+  AppGrid again from Spotlight or Finder, opens the grid like Launchpad. Right-click the
+  icon → Options → Keep in Dock to pin it.
+
 ## [1.2.0] — 2026-12-09
 
 ### Added
@@ -60,6 +71,7 @@ First public release.
 - Turkish and English menus, following the system language.
 - `install.sh`, `uninstall.sh`, `make-dmg.sh` and a drag-to-Applications DMG.
 
+[1.3.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.0.0

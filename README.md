@@ -1,7 +1,7 @@
 <p align="center"><img src="Resources/AppIcon.png" width="160" alt="AppGrid icon"></p>
 
 <h1 align="center">AppGrid</h1>
-<p align="center"><b>1.2.0 “Lagoon”</b> · by ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
+<p align="center"><b>1.3.0 “Lagoon”</b> · by ebgdev · <a href="mailto:ebgdev@proton.me">ebgdev@proton.me</a> · MIT</p>
 
 <p align="center">
   <a href="https://github.com/ebgdev/AppGrid/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ebgdev/AppGrid"></a>
@@ -29,6 +29,8 @@ Not affiliated with or endorsed by Apple. "Launchpad" and "Spotlight" are Apple 
 - **Search** as you type, including apps inside folders. Return launches the first result.
 - **Esc** closes an open folder, otherwise closes the grid at once.
 - **Settings** (menu bar item → **Settings…**): background color and opacity, desktop blur, folder panel color and opacity, how much the grid behind an open folder is blurred and dimmed, icon size, columns and rows, app names on or off, text color, open at login.
+- **Show in Dock** (Settings → General): click the Dock icon to open the grid, like Launchpad. Right-click it → Options → Keep in Dock to pin it.
+- **Update check**: a blue dot on the menu bar icon (and a badge on the Dock icon) when a new version is out, no pop-ups. Its only network request is a daily read of this repo's latest release; turn it off in Settings.
 - Opens on the screen the pointer is on, on the page you last looked at.
 - Fast: the window is built once, icons are prepared in the background at launch, and only the visible page and its neighbours are drawn.
 - Menu in Turkish or English, following the system language.
@@ -37,7 +39,7 @@ Not affiliated with or endorsed by Apple. "Launchpad" and "Spotlight" are Apple 
 
 ### A) Ready-made app (no tools needed)
 
-1. Download **AppGrid-1.2.0.dmg** from [Releases](https://github.com/ebgdev/AppGrid/releases/latest), open it and drag **AppGrid** onto **Applications**.
+1. Download **AppGrid-1.3.0.dmg** from [Releases](https://github.com/ebgdev/AppGrid/releases/latest), open it and drag **AppGrid** onto **Applications**.
 2. Open AppGrid from Applications. The first time, macOS says it can't check the developer: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
    (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/AppGrid.app`)
 3. Look for the grid icon in the menu bar. Done. 🎉

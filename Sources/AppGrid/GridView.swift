@@ -173,6 +173,7 @@ struct GridView: View {
     /// Live page offset while the fingers move. Kept outside SwiftUI state on purpose:
     /// changing it redraws only the offset, not the 100+ icons (that made swiping lag).
     @State private var pager = PagerOffset()
+    @ObservedObject private var updates = UpdateChecker.shared
     @FocusState private var searchFocused: Bool
     @StateObject private var scroll = ScrollMonitor()
     private var openFolderID: String? { model.openFolderID }
@@ -237,6 +238,7 @@ struct GridView: View {
                 VStack(spacing: 0) {
                     searchField
                         .padding(.top, h * 0.05)
+                    updateNote
                     Spacer(minLength: 0)
                     pager(m)
                     Spacer(minLength: 0)
@@ -337,6 +339,29 @@ struct GridView: View {
     }
 
     // MARK: - Pieces
+
+    /// A small, quiet line under the search field when a newer AppGrid is out.
+    @ViewBuilder
+    private var updateNote: some View {
+        if let v = updates.available {
+            Button {
+                onClose()
+                NSWorkspace.shared.open(updates.releasesURL)
+            } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                    Text(L("AppGrid \(v) çıktı — indir", "AppGrid \(v) is available — download"))
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.75))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+        }
+    }
 
     private var searchField: some View {
         HStack(spacing: 6) {

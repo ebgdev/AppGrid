@@ -46,6 +46,8 @@ enum Prefs {
     static let showLabels = "showLabels"
     static let labelColor = "labelColor"
     static let hoverMagnify = "hoverMagnify"
+    static let showInDock = "showInDock"
+    static let checkUpdates = "checkUpdates"
 
     static let defaultBgColor = RGB(r: 0, g: 0, b: 0)
     static let defaultBgOpacity = 0.22
@@ -103,6 +105,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.showLabels) private var showLabels = true
     @AppStorage(Prefs.labelColor) private var labelColor = Prefs.defaultLabelColor
     @AppStorage(Prefs.hoverMagnify) private var hoverMagnify = true
+    @AppStorage(Prefs.showInDock) private var showInDock = false
+    @AppStorage(Prefs.checkUpdates) private var checkUpdates = true
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
 
     var body: some View {
@@ -128,6 +132,8 @@ struct SettingsView: View {
                 Toggle(L("Üzerine gelince simgeyi büyüt", "Grow icon on hover"), isOn: $hoverMagnify)
             }
             Section(L("Genel", "General")) {
+                Toggle(L("Dock'ta göster (tıklayınca ızgarayı açar)", "Show in Dock (click to open the grid)"), isOn: $showInDock)
+                Toggle(L("Güncellemeleri denetle", "Check for updates"), isOn: $checkUpdates)
                 Toggle(L("Girişte başlat", "Open at login"), isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { on in
                         LaunchAtLogin.set(on)
