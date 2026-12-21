@@ -528,7 +528,7 @@ struct GridView: View {
         return LazyVGrid(columns: columns, spacing: 0) {
             ForEach(slice) { entry in
                 EntryCell(entry: entry, iconSize: m.iconSize, cellH: m.cellH,
-                          highlighted: mergeTarget == entry.id || selectedID == entry.id, showLabel: m.showLabels,
+                          highlighted: mergeTarget == entry.id, selected: selectedID == entry.id, showLabel: m.showLabels,
                           magnify: hoverMagnify && dragMode == .none && !model.editing,
                           isNew: isNew(entry), editing: model.editing,
                           onLongPress: startEditing,
@@ -899,6 +899,8 @@ struct EntryCell: View {
     let iconSize: CGFloat
     let cellH: CGFloat
     let highlighted: Bool
+    /// The search result Return opens: a soft box around the icon and its name.
+    var selected = false
     var showLabel = true
     /// Grow the icon a little while the pointer is over it, like the Dock.
     var magnify = true
@@ -954,6 +956,13 @@ struct EntryCell: View {
                 .padding(.horizontal, 4)
             }
         }
+        .frame(minWidth: iconSize * 1.25)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: iconSize * 0.22, style: .continuous)
+                .fill(Color.white.opacity(selected ? 0.18 : 0))
+        )
         .modifier(Wiggle(on: editing, seed: Double(abs(entry.id.hashValue) % 628) / 100))
         // Only the icon and its name are clickable, not the empty margin of the cell.
         .contentShape(Rectangle())
