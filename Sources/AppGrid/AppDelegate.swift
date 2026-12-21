@@ -13,13 +13,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let model = GridModel()
     private var visible = false {
-        didSet { PinchGestureMonitor.gridVisible = visible }
+        didSet {
+            PinchGestureMonitor.gridVisible = visible
+            if !visible { restartIfReady() }
+        }
     }
     private var blurView: NSVisualEffectView?
     private var settingsWindow: NSWindow?
     private var keyMonitor: Any?
     private var updateItem: NSMenuItem?
     private var updateWatch: AnyCancellable?
+    private var restartWatch: AnyCancellable?
     private var lastDockSetting: Bool?
     private var dockMenuItem: NSMenuItem?
     private var dockOfferWindow: NSWindow?
@@ -48,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDockSetting()
         offerDockOnce()
         updateWatch = UpdateChecker.shared.$available.sink { [weak self] v in self?.showUpdate(v) }
+        restartWatch = UpdateChecker.shared.$readyToRestart.sink { [weak self] ready in
+            if ready { DispatchQueue.main.async { self?.restartIfReady() } }
+        }
         UpdateChecker.shared.start()
 
         PinchGestureMonitor.enabled = GestureMode.current.appGridEnabled
@@ -148,18 +155,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showUpdate(UpdateChecker.shared.available)
     }
 
-    /// The first time AppGrid starts: offer to add it to the Dock (recommended).
+    /// The first time AppGrid starts: offer to add it to the Dock and to install updates
+    /// by itself (both recommended). Each question is asked only once.
     private func offerDockOnce() {
         let d = UserDefaults.standard
-        guard !d.bool(forKey: Prefs.dockOffered) else { return }
+        let askDock = !d.bool(forKey: Prefs.dockOffered) && !d.bool(forKey: Prefs.showInDock)
+        let askUpdates = !d.bool(forKey: Prefs.autoUpdateAsked)
         d.set(true, forKey: Prefs.dockOffered)
-        guard !d.bool(forKey: Prefs.showInDock) else { return }   // already in the Dock
-        let view = DockOfferView(
-            onAdd: { [weak self] in
-                UserDefaults.standard.set(true, forKey: Prefs.showInDock)
-                self?.dockOfferWindow?.close()
-            },
-            onSkip: { [weak self] in self?.dockOfferWindow?.close() })
+        d.set(true, forKey: Prefs.autoUpdateAsked)
+        guard askDock || askUpdates else { return }
+        let view = WelcomeView(askDock: askDock, askUpdates: askUpdates) { [weak self] dock, updates in
+            if askUpdates { UserDefaults.standard.set(updates, forKey: Prefs.autoUpdate) }
+            if dock { UserDefaults.standard.set(true, forKey: Prefs.showInDock) }
+            self?.dockOfferWindow?.close()
+            if updates, let v = UpdateChecker.shared.available { UpdateChecker.shared.install(v) }
+        }
         let w = NSWindow(contentViewController: NSHostingController(rootView: view))
         w.title = "AppGrid"
         w.styleMask = [.titled, .closable]
@@ -169,6 +179,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dockOfferWindow = w
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func openSponsor() { NSWorkspace.shared.open(Prefs.sponsorURL) }
+
+    /// A new version was installed: start it as soon as the grid is not on screen.
+    private func restartIfReady() {
+        guard UpdateChecker.shared.readyToRestart, !visible else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self, !self.visible else { return }
+            UpdateChecker.shared.restart()
+        }
     }
 
     @objc private func toggleDock() {
@@ -335,6 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dockMenuItem = dockItem
         menu.addItem(withTitle: L("Ayarlar…", "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(withTitle: L("AppGrid Hakkında", "About AppGrid"), action: #selector(showAbout), keyEquivalent: "")
+        menu.addItem(withTitle: L("AppGrid'e Destek Ol ♥", "Sponsor AppGrid ♥"), action: #selector(openSponsor), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: L("AppGrid'den Çık", "Quit AppGrid"), action: #selector(quit), keyEquivalent: "q")
         menu.items.forEach { if $0.submenu == nil { $0.target = self } }

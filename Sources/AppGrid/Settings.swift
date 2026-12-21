@@ -49,6 +49,10 @@ enum Prefs {
     static let showInDock = "showInDock"
     /// The first-launch "Add to Dock" offer was shown.
     static let dockOffered = "dockOffered"
+    /// Install new versions in the background (asked once at first launch).
+    static let autoUpdate = "autoUpdate"
+    static let autoUpdateAsked = "autoUpdateAsked"
+    static let sponsorURL = URL(string: "https://github.com/sponsors/ebgdev")!
     static let checkUpdates = "checkUpdates"
 
     static let defaultBgColor = RGB(r: 0, g: 0, b: 0)
@@ -109,6 +113,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.hoverMagnify) private var hoverMagnify = true
     @AppStorage(Prefs.showInDock) private var showInDock = false
     @AppStorage(Prefs.checkUpdates) private var checkUpdates = true
+    @AppStorage(Prefs.autoUpdate) private var autoUpdate = false
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
 
     var body: some View {
@@ -136,12 +141,21 @@ struct SettingsView: View {
             Section(L("Genel", "General")) {
                 Toggle(L("Dock'ta göster (tıklayınca ızgarayı açar)", "Show in Dock (click to open the grid)"), isOn: $showInDock)
                 Toggle(L("Güncellemeleri denetle", "Check for updates"), isOn: $checkUpdates)
+                Toggle(L("Güncellemeleri arka planda yükle", "Install updates automatically"), isOn: $autoUpdate)
+                    .disabled(!checkUpdates)
                 Toggle(L("Girişte başlat", "Open at login"), isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { on in
                         LaunchAtLogin.set(on)
                         launchAtLogin = LaunchAtLogin.isEnabled
                     }
             }
+            HStack(spacing: 6) {
+                Text(L("AppGrid'i beğendin mi?", "Enjoying AppGrid?"))
+                    .foregroundColor(.secondary)
+                Link(L("Destek ol ♥", "Sponsor it ♥"), destination: Prefs.sponsorURL)
+            }
+            .font(.system(size: 12))
+            .frame(maxWidth: .infinity)
             HStack {
                 Button(L("Varsayılanlara dön", "Restore defaults")) { Prefs.resetAll() }
                 Spacer()

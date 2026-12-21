@@ -32,6 +32,7 @@ Apple ile bağlantılı değildir ve Apple tarafından onaylanmamıştır. "Laun
 - **Yeni uygulamalar**, açılana kadar adının önünde mavi bir nokta taşır.
 - **App Store uygulamalarını silme**: simgeler titreyene kadar bir simgeyi basılı tut, **×**'e tıkla ve onayla. Uygulama Çöp Sepeti'ne gider (Mac'in parolanı sorabilir). Esc ya da bir tıklama titremeyi durdurur.
 - **Dock'ta göster**: ilk açılışta önerilir; sonra menü çubuğu simgesi → **Dock'ta Göster** (ya da Ayarlar → Genel) ile açılıp kapanır. AppGrid Dock'a senin için eklenir; tıklayınca ızgara açılır, Launchpad gibi.
+- **Otomatik güncelleme** (ilk açılışta bir kez sorulur): yeni sürüm bu deponun Releases sayfasından indirilir, kontrol edilir ve arka planda kurulur; ızgarayı kapatınca AppGrid yeniden başlar.
 - **Güncelleme denetimi**: yeni sürüm çıkınca menü çubuğu simgesinde mavi bir nokta (Dock simgesinde rozet) görünür, açılır pencere yok. Tek ağ isteği, bu deponun son sürümüne günde bir kez bakmaktır; Ayarlar'dan kapatılabilir.
 - İşaretçinin olduğu ekranda ve en son baktığın sayfada açılır.
 - Hızlı: pencere bir kez kurulur, simgeler açılışta arka planda hazırlanır, yalnızca görünen sayfa ve komşuları çizilir.

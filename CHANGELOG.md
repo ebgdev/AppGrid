@@ -11,6 +11,11 @@ All notable changes to AppGrid are listed here. The format follows
   A newer version shows as a blue dot on the menu bar icon (and a badge on the Dock icon),
   a "New version" line in the menu and a small note under the search field. No pop-ups.
   Turn it off in Settings → General → Check for updates.
+- Automatic updates (asked once, recommended): AppGrid downloads the new release from
+  GitHub, checks it (same app, expected version, valid signature), swaps it in and
+  restarts when the grid is closed. Settings → General → Install updates automatically.
+- Sponsor links: "Sponsor AppGrid ♥" in the menu bar menu, in Settings and in the welcome
+  window, opening GitHub Sponsors.
 - Show in Dock: AppGrid is added to (or removed from) the Dock for you; clicking its
   Dock icon, or opening AppGrid again from Spotlight or Finder, opens the grid like
   Launchpad. Offered once at first launch; turn it on or off any time from the menu bar

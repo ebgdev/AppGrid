@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Combine
 
 /// Looks for a newer AppGrid release on GitHub: at launch and then once a day.
@@ -13,6 +13,10 @@ final class UpdateChecker: ObservableObject {
 
     /// The newer version, e.g. "1.3.1", or nil when AppGrid is up to date.
     @Published private(set) var available: String?
+    /// A newer AppGrid was installed in place; it starts when the grid is next closed.
+    @Published private(set) var readyToRestart = false
+    private var dmgURL: URL?
+    private var installing = false
     let releasesURL = URL(string: "https://github.com/ebgdev/AppGrid/releases/latest")!
     private let apiURL = URL(string: "https://api.github.com/repos/ebgdev/AppGrid/releases/latest")!
     private var timer: Timer?
@@ -20,6 +24,9 @@ final class UpdateChecker: ObservableObject {
     var enabled: Bool {
         UserDefaults.standard.object(forKey: Prefs.checkUpdates) as? Bool ?? true
     }
+
+    /// Install new versions by itself (asked once at first launch; Settings → General).
+    var automatic: Bool { UserDefaults.standard.bool(forKey: Prefs.autoUpdate) }
 
     func start() {
         check()
@@ -42,10 +49,78 @@ final class UpdateChecker: ObservableObject {
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tag = json["tag_name"] as? String else { return }   // offline: try again later
             let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+            let assets = json["assets"] as? [[String: Any]] ?? []
+            let dmg = assets.compactMap { $0["browser_download_url"] as? String }
+                .first { $0.hasSuffix(".dmg") }
             DispatchQueue.main.async {
-                self?.available = Self.isNewer(latest, than: AppInfo.version) ? latest : nil
+                guard let self = self else { return }
+                let newer = Self.isNewer(latest, than: AppInfo.version)
+                self.available = newer ? latest : nil
+                self.dmgURL = dmg.flatMap(URL.init(string:))
+                if newer, self.automatic { self.install(latest) }
             }
         }.resume()
+    }
+
+    // MARK: - Installing
+
+    /// Downloads the new DMG, checks the app inside, and swaps it in for the running one.
+    /// If any step fails nothing changes, and the quiet "new version" sign stays.
+    func install(_ version: String) {
+        guard !installing, !readyToRestart, let url = dmgURL,
+              url.host == "github.com", url.path.hasPrefix("/ebgdev/AppGrid/") else { return }
+        installing = true
+        URLSession.shared.downloadTask(with: url) { [weak self] file, _, _ in
+            let ok = file.map { Self.swapIn(dmg: $0, version: version) } ?? false
+            DispatchQueue.main.async {
+                self?.installing = false
+                if ok { self?.readyToRestart = true }
+            }
+        }.resume()
+    }
+
+    private static func run(_ tool: String, _ args: [String]) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: tool)
+        p.arguments = args
+        p.standardOutput = Pipe()
+        p.standardError = Pipe()
+        do { try p.run() } catch { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
+    }
+
+    private static func swapIn(dmg: URL, version: String) -> Bool {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("AppGrid-update-\(UUID().uuidString)")
+        let mount = work.appendingPathComponent("mnt")
+        let staged = work.appendingPathComponent("AppGrid.app")
+        defer {
+            _ = run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet", "-force"])
+            try? fm.removeItem(at: work)
+        }
+        guard (try? fm.createDirectory(at: mount, withIntermediateDirectories: true)) != nil,
+              run("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-readonly", "-quiet",
+                                       "-mountpoint", mount.path]) else { return false }
+        let source = mount.appendingPathComponent("AppGrid.app")
+        // Same app, the version the release page promised, and an intact signature.
+        guard let info = Bundle(url: source)?.infoDictionary,
+              info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
+              info["CFBundleShortVersionString"] as? String == version,
+              run("/usr/bin/ditto", [source.path, staged.path]),
+              run("/usr/bin/codesign", ["--verify", "--deep", staged.path]) else { return false }
+        _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", staged.path])
+        return (try? fm.replaceItemAt(Bundle.main.bundleURL, withItemAt: staged)) != nil
+    }
+
+    /// Starts the newly installed copy and quits this one.
+    func restart() {
+        let path = Bundle.main.bundlePath.replacingOccurrences(of: "'", with: "'\\''")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; /usr/bin/open '\(path)'"]
+        try? p.run()
+        NSApp.terminate(nil)
     }
 
     /// Compares dotted versions number by number: "1.10.0" is newer than "1.9.2".
