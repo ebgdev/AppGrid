@@ -462,14 +462,19 @@ struct GridView: View {
         // slides in from the edge: no visible frame cutting the icons off at the sides.
         // The pages are rebuilt only when something on them changes (the key); moving them
         // with the fingers only changes `pager.x`, which `PagerOffsetView` applies.
-        let key = StripKey(entries: visible, page: current, metrics: m, mergeTarget: mergeTarget,
+        // 💡 Up to this many pages are all built once and kept, so turning a page never has to
+        // draw a new one mid-swipe (that was the occasional hitch). More pages: only the
+        // two on each side of the current one.
+        let keepAll = count <= 8
+        let window = keepAll ? count : 2
+        let key = StripKey(entries: visible, page: keepAll ? 0 : current, metrics: m, mergeTarget: mergeTarget,
                            draggingID: draggingID, magnify: hoverMagnify && dragMode == .none,
                            newKeys: model.newKeys, editing: model.editing)
         let strip = PagesStrip(key: key) {
             AnyView(HStack(spacing: m.pageStep - m.gridW) {
                 ForEach(0..<count, id: \.self) { p in
                     // Only the visible page and its neighbours are built; the rest are empty boxes.
-                    if abs(p - current) <= 1 {
+                    if abs(p - current) <= window {
                         pageView(p, m)
                     } else {
                         Color.clear.frame(width: m.gridW, height: m.gridH)
