@@ -908,7 +908,7 @@ struct EntryCell: View {
                 .padding(.horizontal, 4)
             }
         }
-        .modifier(Wiggle(on: editing))
+        .modifier(Wiggle(on: editing, seed: Double(abs(entry.id.hashValue) % 628) / 100))
         // Only the icon and its name are clickable, not the empty margin of the cell.
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -920,28 +920,25 @@ struct EntryCell: View {
 
 // MARK: - Wiggle and delete
 
-/// The Launchpad wiggle: a small, quick rotation back and forth.
+/// The Launchpad wiggle: a gentle, steady rotation back and forth.
+/// Driven by the display clock (TimelineView), so it never gets stuck half way and
+/// keeps going however the page around it is redrawn.
 struct Wiggle: ViewModifier {
     let on: Bool
-    @State private var phase = false
-    // 💡 How far an icon turns each way, in degrees.
-    private let angle = 1.8
+    /// Different for each icon so they do not move in step.
+    let seed: Double
+    // 💡 How far an icon turns each way (degrees) and how many wiggles per second.
+    static let angle = 1.4
+    static let speed = 2.2
 
     func body(content: Content) -> some View {
-        content
-            .rotationEffect(.degrees(on ? (phase ? angle : -angle) : 0))
-            .onAppear(perform: update)
-            .onChange(of: on) { _ in update() }
-    }
-
-    private func update() {
         if on {
-            phase = false
-            // A small random delay so the icons do not move in step.
-            withAnimation(.easeInOut(duration: 0.13).repeatForever(autoreverses: true)
-                .delay(Double.random(in: 0...0.12))) { phase = true }
+            TimelineView(.animation) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate
+                content.rotationEffect(.degrees(sin(t * 2 * .pi * Self.speed + seed) * Self.angle))
+            }
         } else {
-            withAnimation(.easeOut(duration: 0.1)) { phase = false }
+            content
         }
     }
 }
