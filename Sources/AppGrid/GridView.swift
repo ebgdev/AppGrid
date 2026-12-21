@@ -160,6 +160,7 @@ struct StripKey: Equatable {
     let magnify: Bool
     let newKeys: Set<String>
     let editing: Bool
+    let selectedID: String?
 }
 
 /// The row of pages. Redrawn only when its key changes.
@@ -233,6 +234,14 @@ struct GridView: View {
     @StateObject private var press = PressMonitor()
     /// Where the page area sits in the window, for the long-press hit test.
     @State private var gridFrame: CGRect = .zero
+    /// While searching: the result that Return opens. Arrow keys move it.
+    @State private var selected = 0
+    @State private var arrowMonitor: Any?
+    private var selectedID: String? {
+        guard isSearching, selected < visible.count else { return nil }
+        return visible[selected].id
+    }
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var openFolderID: String? { model.openFolderID }
 
     @AppStorage(Prefs.bgColor) private var bgColor = Prefs.defaultBgColor
@@ -331,7 +340,9 @@ struct GridView: View {
             .onChange(of: model.showCount) { _ in resetForShow(m) }
             .onChange(of: query) { q in
                 page = q.isEmpty ? min(max(savedPage, 0), pageCount(m) - 1) : 0
+                selected = 0
             }
+            .onAppear { startArrowKeys(m) }
             .onAppear {
                 press.start { p in
                     guard model.presented, openFolderID == nil, model.pendingDelete == nil,
@@ -362,7 +373,12 @@ struct GridView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onDisappear { scroll.stop(); press.stop() }
+        .onDisappear {
+            scroll.stop()
+            press.stop()
+            if let a = arrowMonitor { NSEvent.removeMonitor(a) }
+            arrowMonitor = nil
+        }
         .onChange(of: page) { p in
             if query.isEmpty { savedPage = p }
         }
@@ -445,7 +461,8 @@ struct GridView: View {
                 .onSubmit {
                     // Only with a search: an empty field + Return must not launch anything.
                     guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-                    if case .app(let first)? = visible.first { launch(first) }
+                    guard selected < visible.count, case .app(let app) = visible[selected] else { return }
+                    launch(app)
                 }
         }
         .padding(.horizontal, 10)
@@ -469,7 +486,7 @@ struct GridView: View {
         let window = keepAll ? count : 2
         let key = StripKey(entries: visible, page: keepAll ? 0 : current, metrics: m, mergeTarget: mergeTarget,
                            draggingID: draggingID, magnify: hoverMagnify && dragMode == .none,
-                           newKeys: model.newKeys, editing: model.editing)
+                           newKeys: model.newKeys, editing: model.editing, selectedID: selectedID)
         let strip = PagesStrip(key: key) {
             AnyView(HStack(spacing: m.pageStep - m.gridW) {
                 ForEach(0..<count, id: \.self) { p in
@@ -511,7 +528,7 @@ struct GridView: View {
         return LazyVGrid(columns: columns, spacing: 0) {
             ForEach(slice) { entry in
                 EntryCell(entry: entry, iconSize: m.iconSize, cellH: m.cellH,
-                          highlighted: mergeTarget == entry.id, showLabel: m.showLabels,
+                          highlighted: mergeTarget == entry.id || selectedID == entry.id, showLabel: m.showLabels,
                           magnify: hoverMagnify && dragMode == .none && !model.editing,
                           isNew: isNew(entry), editing: model.editing,
                           onLongPress: startEditing,
@@ -642,6 +659,30 @@ struct GridView: View {
     }
 
     // MARK: - Actions
+
+    /// While searching, the arrow keys move the selection (left/right one app, up/down one
+    /// row) and the page follows it. Without a search they do nothing special.
+    private func startArrowKeys(_ m: GridMetrics) {
+        if let a = arrowMonitor { NSEvent.removeMonitor(a) }
+        arrowMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard e.window is GridWindow, isSearching, model.pendingDelete == nil, openFolderID == nil else { return e }
+            let step: Int
+            switch e.keyCode {
+            case 123: step = -1           // left
+            case 124: step = 1            // right
+            case 125: step = m.cols       // down
+            case 126: step = -m.cols      // up
+            default: return e
+            }
+            let count = visible.count
+            guard count > 0 else { return nil }
+            let next = min(max(selected + step, 0), count - 1)
+            selected = next
+            let p = next / m.perPage
+            if p != page { withAnimation(pageSpring) { page = p } }
+            return nil
+        }
+    }
 
     /// A click that hits no icon: stops the wiggling, or else closes the grid.
     private func tapEmpty() {
