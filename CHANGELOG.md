@@ -14,6 +14,11 @@ All notable changes to AppGrid are listed here. The format follows
 - Show in Dock (Settings → General): AppGrid gets a Dock icon; clicking it, or opening
   AppGrid again from Spotlight or Finder, opens the grid like Launchpad. Right-click the
   icon → Options → Keep in Dock to pin it.
+- New apps: a blue dot before the name of an app installed since AppGrid last looked,
+  until you open it (from anywhere).
+- Delete App Store apps like in Launchpad: hold an icon until the icons wiggle, click
+  the × on an App Store app and confirm. The app goes to the Trash; Finder asks for your
+  password when needed. A click anywhere or Esc stops the wiggling.
 
 ## [1.2.0] — 2026-12-09
 

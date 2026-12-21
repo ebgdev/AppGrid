@@ -106,6 +106,8 @@ struct StripKey: Equatable {
     let mergeTarget: String?
     let draggingID: String?
     let magnify: Bool
+    let newKeys: Set<String>
+    let editing: Bool
 }
 
 /// The row of pages. Redrawn only when its key changes.
@@ -233,7 +235,7 @@ struct GridView: View {
                 // Dimming layer; clicking empty space closes the grid.
                 bgColor.color.opacity(bgOpacity)
                     .contentShape(Rectangle())
-                    .onTapGesture { onClose() }
+                    .onTapGesture { tapEmpty() }
 
                 VStack(spacing: 0) {
                     searchField
@@ -262,6 +264,11 @@ struct GridView: View {
                     FolderPanel(model: model, folderID: fid, metrics: m,
                                 onLaunch: launch, onClose: closeFolder)
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+
+                if let app = model.pendingDelete {
+                    DeleteDialog(app: app, model: model)
+                        .transition(.opacity)
                 }
             }
             .onReceive(edgeTimer) { _ in flipPageAtEdgeIfNeeded(m) }
@@ -392,7 +399,8 @@ struct GridView: View {
         // The pages are rebuilt only when something on them changes (the key); moving them
         // with the fingers only changes `pager.x`, which `PagerOffsetView` applies.
         let key = StripKey(entries: visible, page: current, metrics: m, mergeTarget: mergeTarget,
-                           draggingID: draggingID, magnify: hoverMagnify && dragMode == .none)
+                           draggingID: draggingID, magnify: hoverMagnify && dragMode == .none,
+                           newKeys: model.newKeys, editing: model.editing)
         let strip = PagesStrip(key: key) {
             AnyView(HStack(spacing: m.pageStep - m.gridW) {
                 ForEach(0..<count, id: \.self) { p in
@@ -410,7 +418,7 @@ struct GridView: View {
         .overlay(alignment: .topLeading) { draggedIcon(m) }
         // The grid area takes drags (paging) everywhere; a click that misses every icon closes.
         .contentShape(Rectangle())
-        .onTapGesture { onClose() }
+        .onTapGesture { tapEmpty() }
         .coordinateSpace(name: "grid")
         .highPriorityGesture(
             DragGesture(minimumDistance: 8, coordinateSpace: .named("grid"))
@@ -430,7 +438,10 @@ struct GridView: View {
             ForEach(slice) { entry in
                 EntryCell(entry: entry, iconSize: m.iconSize, cellH: m.cellH,
                           highlighted: mergeTarget == entry.id, showLabel: m.showLabels,
-                          magnify: hoverMagnify && dragMode == .none) { open(entry) }
+                          magnify: hoverMagnify && dragMode == .none && !model.editing,
+                          isNew: isNew(entry), editing: model.editing,
+                          onLongPress: startEditing,
+                          onDelete: { askDelete(entry) }) { open(entry) }
                     .opacity(draggingID == entry.id ? 0 : 1)
             }
         }
@@ -558,9 +569,40 @@ struct GridView: View {
 
     // MARK: - Actions
 
+    /// A click that hits no icon: stops the wiggling, or else closes the grid.
+    private func tapEmpty() {
+        if model.editing {
+            withAnimation(.easeOut(duration: 0.2)) { model.editing = false }
+        } else {
+            onClose()
+        }
+    }
+
+    private func isNew(_ entry: GridEntry) -> Bool {
+        switch entry {
+        case .app(let a): return model.newKeys.contains(a.orderKey)
+        case .folder(let f): return f.apps.contains { model.newKeys.contains($0.orderKey) }
+        }
+    }
+
+    private func startEditing() {
+        guard !model.editing, dragMode == .none else { return }
+        withAnimation(.easeOut(duration: 0.2)) { model.editing = true }
+    }
+
+    private func askDelete(_ entry: GridEntry) {
+        guard case .app(let app) = entry, app.fromAppStore else { return }
+        withAnimation(.easeOut(duration: 0.15)) { model.pendingDelete = app }
+    }
+
     private func open(_ entry: GridEntry) {
         // 💡 0.35 s after opening, clicks are ignored (see `shownAt`).
         guard Date().timeIntervalSince(shownAt) > 0.35 else { return }
+        // While the icons wiggle, a click only stops the wiggling, like Launchpad.
+        if model.editing {
+            tapEmpty()
+            return
+        }
         switch entry {
         case .app(let app): launch(app)
         case .folder(let f):
@@ -569,6 +611,7 @@ struct GridView: View {
     }
 
     private func launch(_ item: AppItem) {
+        model.markOpened(item.orderKey)
         onClose()
         NSWorkspace.shared.openApplication(
             at: item.url,
@@ -743,9 +786,20 @@ struct EntryCell: View {
     var showLabel = true
     /// Grow the icon a little while the pointer is over it, like the Dock.
     var magnify = true
+    /// Installed and not opened yet: a small blue dot before the name.
+    var isNew = false
+    /// Wiggle mode (long press). App Store apps show a delete badge.
+    var editing = false
+    var onLongPress: () -> Void = {}
+    var onDelete: () -> Void = {}
     let action: () -> Void
     @AppStorage(Prefs.labelColor) private var labelColor = Prefs.defaultLabelColor
     @State private var hovered = false
+
+    private var deletable: Bool {
+        if case .app(let a) = entry { return a.fromAppStore }
+        return false
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -759,20 +813,159 @@ struct EntryCell: View {
                         .frame(width: iconSize * 1.3, height: iconSize * 1.3)
                 )
                 .animation(.easeOut(duration: 0.12), value: highlighted)
+                .overlay(alignment: .topLeading) {
+                    if editing && deletable {
+                        DeleteBadge(size: max(18, iconSize * 0.24))
+                            .offset(x: -iconSize * 0.04, y: -iconSize * 0.04)
+                            .onTapGesture(perform: onDelete)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
             if showLabel {
-                Text(entry.name)
-                    .font(.system(size: 13))
-                    .foregroundColor(labelColor.color)
-                    .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
-                    .lineLimit(1)
-                    .padding(.horizontal, 4)
+                HStack(spacing: 5) {
+                    if isNew {
+                        // 💡 The "new app" dot, as in Launchpad.
+                        Circle()
+                            .fill(Color(red: 0.25, green: 0.6, blue: 1.0))
+                            .frame(width: 7, height: 7)
+                    }
+                    Text(entry.name)
+                        .font(.system(size: 13))
+                        .foregroundColor(labelColor.color)
+                        .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 4)
             }
         }
+        .modifier(Wiggle(on: editing))
         // Only the icon and its name are clickable, not the empty margin of the cell.
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
         .onTapGesture(perform: action)
+        // 💡 Hold an icon this long (seconds) to make the icons wiggle.
+        .onLongPressGesture(minimumDuration: 0.6, perform: onLongPress)
         .frame(maxWidth: .infinity)
         .frame(height: cellH, alignment: .center)
+    }
+}
+
+// MARK: - Wiggle and delete
+
+/// The Launchpad wiggle: a small, quick rotation back and forth.
+struct Wiggle: ViewModifier {
+    let on: Bool
+    @State private var phase = false
+    // 💡 How far an icon turns each way, in degrees.
+    private let angle = 1.8
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(on ? (phase ? angle : -angle) : 0))
+            .onAppear(perform: update)
+            .onChange(of: on) { _ in update() }
+    }
+
+    private func update() {
+        if on {
+            phase = false
+            // A small random delay so the icons do not move in step.
+            withAnimation(.easeInOut(duration: 0.13).repeatForever(autoreverses: true)
+                .delay(Double.random(in: 0...0.12))) { phase = true }
+        } else {
+            withAnimation(.easeOut(duration: 0.1)) { phase = false }
+        }
+    }
+}
+
+/// The round × at the top-left of an App Store app while the icons wiggle.
+struct DeleteBadge: View {
+    let size: CGFloat
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(white: 0.92))
+            Circle().stroke(Color.black.opacity(0.15), lineWidth: 0.5)
+            Image(systemName: "xmark")
+                .font(.system(size: size * 0.45, weight: .bold))
+                .foregroundColor(Color(white: 0.25))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+        .contentShape(Circle())
+    }
+}
+
+/// "Delete “App”?" shown over the grid. Delete moves the app to the Trash (it can be
+/// put back from there); App Store apps usually need your password.
+struct DeleteDialog: View {
+    let app: AppItem
+    @ObservedObject var model: GridModel
+    @State private var working = false
+    @State private var failure: String?
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.3)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: cancel)
+            VStack(spacing: 10) {
+                Image(nsImage: IconCache.shared.icon(for: app))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 64, height: 64)
+                Text(L("“\(app.name)” silinsin mi?", "Delete “\(app.name)”?"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                Text(failure.map { L("Silinemedi: ", "Could not delete: ") + $0 }
+                     ?? L("Uygulama Çöp Sepeti'ne taşınır. Mac'in parolanı sorabilir.",
+                          "The app is moved to the Trash. Your Mac may ask for your password."))
+                    .font(.system(size: 12))
+                    .foregroundColor(failure == nil ? .secondary : .red)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button(action: cancel) {
+                        Text(L("Vazgeç", "Cancel")).frame(maxWidth: .infinity)
+                    }
+                    if failure != nil {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([app.url])
+                        } label: {
+                            Text(L("Finder'da Göster", "Show in Finder")).frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        Button(action: delete) {
+                            Text(L("Sil", "Delete")).frame(maxWidth: .infinity)
+                        }
+                        .tint(.red)
+                        .disabled(working)
+                    }
+                }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 6)
+            }
+            .padding(20)
+            .frame(width: 300)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: .black.opacity(0.4), radius: 20, y: 8)
+            .environment(\.colorScheme, .dark)
+        }
+    }
+
+    private func cancel() {
+        withAnimation(.easeOut(duration: 0.15)) { model.pendingDelete = nil }
+    }
+
+    private func delete() {
+        working = true
+        model.trash(app) { message in
+            working = false
+            if let message = message {
+                failure = message
+            } else {
+                cancel()
+            }
+        }
     }
 }

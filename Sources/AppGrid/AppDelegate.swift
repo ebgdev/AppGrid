@@ -101,7 +101,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // 💡 53 is the Esc key code. Want another close key? Add its code here.
             guard let self = self, self.visible, event.keyCode == 53 else { return event }   // 53 = Esc
-            if self.model.openFolderID != nil {
+            if self.model.pendingDelete != nil {
+                self.model.pendingDelete = nil
+            } else if self.model.editing {
+                self.model.editing = false
+            } else if self.model.openFolderID != nil {
                 self.model.openFolderID = nil
             } else {
                 self.hide(animated: false)

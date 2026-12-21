@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Combine
 
 struct Folder: Identifiable, Equatable {
@@ -63,6 +63,15 @@ final class GridModel: ObservableObject {
     /// False while the grid is opening or closing: the icons are drawn a little larger
     /// and transparent, then animate to their place.
     @Published var presented = false
+    /// Apps installed since AppGrid last looked and not opened yet: a blue dot by the name.
+    @Published private(set) var newKeys: Set<String> = []
+    /// Long press on an icon: the icons wiggle and App Store apps show a delete badge.
+    @Published var editing = false
+    /// The app waiting for "Delete?" to be answered.
+    @Published var pendingDelete: AppItem?
+
+    static let knownDefaultsKey = "knownApps"
+    static let newDefaultsKey = "newApps"
 
     private let defaults: UserDefaults
     private var scanned: [AppItem] = []
@@ -70,6 +79,14 @@ final class GridModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        newKeys = Set(defaults.stringArray(forKey: Self.newDefaultsKey) ?? [])
+        // An app opened from anywhere (Dock, Spotlight, Finder) is no longer new.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if let id = app?.bundleIdentifier { self?.markOpened(id) }
+        }
     }
 
     // MARK: - Reading
@@ -112,6 +129,8 @@ final class GridModel: ObservableObject {
     /// the folders are scanned again in the background, in case apps were added or removed.
     func willShow() {
         openFolderID = nil
+        editing = false
+        pendingDelete = nil
         showCount += 1
         refreshInBackground()
     }
@@ -132,6 +151,7 @@ final class GridModel: ObservableObject {
 
     private func apply(_ apps: [AppItem]) {
         scanned = apps
+        trackNewApps(apps)
         entries = Self.arrange(apps, savedOrder: savedOrder, folders: storedFolders)
     }
 
@@ -242,6 +262,76 @@ final class GridModel: ObservableObject {
         f.name = trimmed
         entries[fi] = .folder(f)
         save()
+    }
+
+    // MARK: - New apps
+
+    /// The first time AppGrid runs, every app counts as known. After that, an app whose
+    /// key was not seen before is new until it is opened.
+    private func trackNewApps(_ apps: [AppItem]) {
+        let keys = Set(apps.map(\.orderKey))
+        if let known = defaults.stringArray(forKey: Self.knownDefaultsKey) {
+            newKeys = newKeys.union(keys.subtracting(known)).intersection(keys)
+        } else {
+            newKeys = []
+        }
+        // Only what is installed now: an app removed and installed again is new again.
+        defaults.set(Array(keys), forKey: Self.knownDefaultsKey)
+        defaults.set(Array(newKeys), forKey: Self.newDefaultsKey)
+    }
+
+    func markOpened(_ key: String) {
+        guard newKeys.contains(key) else { return }
+        newKeys.remove(key)
+        defaults.set(Array(newKeys), forKey: Self.newDefaultsKey)
+    }
+
+    // MARK: - Deleting
+
+    /// Moves an App Store app to the Trash. App Store apps belong to the system user, so
+    /// this usually needs your password: then Finder does it and asks for it.
+    /// `done` gets nil on success, otherwise a message to show.
+    func trash(_ app: AppItem, done: @escaping (String?) -> Void) {
+        NSWorkspace.shared.recycle([app.url]) { _, error in
+            DispatchQueue.main.async {
+                if error == nil { self.deleted(app); done(nil); return }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let path = app.url.path
+                        .replacingOccurrences(of: "\\", with: "\\\\")
+                        .replacingOccurrences(of: "\"", with: "\\\"")
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                    p.arguments = ["-e", "tell application \"Finder\" to delete (POSIX file \"\(path)\" as alias)"]
+                    let err = Pipe()
+                    p.standardError = err
+                    p.standardOutput = Pipe()
+                    var message: String?
+                    do {
+                        try p.run()
+                        p.waitUntilExit()
+                        if p.terminationStatus != 0 {
+                            let text = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                            message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        }
+                    } catch {
+                        message = error.localizedDescription
+                    }
+                    DispatchQueue.main.async {
+                        if !FileManager.default.fileExists(atPath: app.url.path) {
+                            self.deleted(app)
+                            done(nil)
+                        } else {
+                            done(message?.isEmpty == false ? message : error?.localizedDescription)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func deleted(_ app: AppItem) {
+        markOpened(app.orderKey)
+        refreshInBackground()
     }
 
     // MARK: - Saving

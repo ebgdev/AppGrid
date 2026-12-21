@@ -29,6 +29,8 @@ Apple ile bağlantılı değildir ve Apple tarafından onaylanmamıştır. "Laun
 - **Arama**: yazdıkça arar, klasörlerin içindekileri de bulur. Return ilk sonucu açar.
 - **Esc**: açık klasörü kapatır, yoksa ızgarayı anında kapatır.
 - **Ayarlar** (menü çubuğu simgesi → **Ayarlar…**): arka plan rengi ve koyuluğu, masaüstü bulanıklığı, klasör paneli rengi ve opaklığı, klasör açıkken arkadaki ızgaranın ne kadar bulanık ve karanlık olacağı, simge boyutu, sütun ve satır sayısı, uygulama adlarını gösterme, yazı rengi, girişte başlatma.
+- **Yeni uygulamalar**, açılana kadar adının önünde mavi bir nokta taşır.
+- **App Store uygulamalarını silme**: simgeler titreyene kadar bir simgeyi basılı tut, **×**'e tıkla ve onayla. Uygulama Çöp Sepeti'ne gider (Mac'in parolanı sorabilir). Esc ya da bir tıklama titremeyi durdurur.
 - **Dock'ta göster** (Ayarlar → Genel): Dock simgesine tıklayınca ızgara açılır, Launchpad gibi. Sabitlemek için simgeye sağ tıkla → Seçenekler → Dock'ta Tut.
 - **Güncelleme denetimi**: yeni sürüm çıkınca menü çubuğu simgesinde mavi bir nokta (Dock simgesinde rozet) görünür, açılır pencere yok. Tek ağ isteği, bu deponun son sürümüne günde bir kez bakmaktır; Ayarlar'dan kapatılabilir.
 - İşaretçinin olduğu ekranda ve en son baktığın sayfada açılır.

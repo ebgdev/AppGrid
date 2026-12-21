@@ -6,6 +6,8 @@ struct AppItem: Identifiable, Hashable {
     let url: URL
     /// Stable key for the saved order: the bundle ID, or the path if the app has none.
     let orderKey: String
+    /// Installed from the App Store. Only these get the delete badge, as in Launchpad.
+    var fromAppStore = false
 }
 
 /// Finds installed apps by reading the folders directly.
@@ -38,7 +40,10 @@ enum AppScanner {
                 if name.hasSuffix(".app") { name = String(name.dropLast(4)) }
                 let url = URL(fileURLWithPath: path)
                 let key = Bundle(url: url)?.bundleIdentifier ?? real
-                items.append(AppItem(id: real, name: name, url: url, orderKey: key))
+                // System apps are never deletable, even if they carry a receipt.
+                let store = !root.hasPrefix("/System")
+                    && fm.fileExists(atPath: path + "/Contents/_MASReceipt/receipt")
+                items.append(AppItem(id: real, name: name, url: url, orderKey: key, fromAppStore: store))
             }
         }
 
