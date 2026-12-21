@@ -7,6 +7,58 @@ import AppKit
 /// Trackpad: the page follows the two fingers live, until they lift. Only then is it decided
 /// whether to turn the page, so you can start towards page 2 and still go back to page 1.
 /// Mouse wheel: one tick, one page.
+/// Hold the mouse button on an icon to make the icons wiggle.
+/// Done with an event monitor: the page drag gesture keeps SwiftUI's long press from firing.
+final class PressMonitor: ObservableObject {
+    private var monitor: Any?
+    private var pending: DispatchWorkItem?
+    private var downAt: NSPoint = .zero
+    private var fired = false
+    /// The click that ends a long press must not also count as a tap.
+    private(set) var ignoreTapsUntil = Date.distantPast
+    // 💡 How long to hold (seconds) and how far the pointer may drift (points).
+    static let holdTime = 0.6
+    static let slop: CGFloat = 6
+
+    /// `onHold` gets the point in window coordinates (top-left origin) and says whether it acted.
+    func start(onHold: @escaping (CGPoint) -> Bool) {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] e in
+            guard let self = self, e.window is GridWindow else { return e }
+            switch e.type {
+            case .leftMouseDown:
+                self.pending?.cancel()
+                self.fired = false
+                self.downAt = e.locationInWindow
+                let h = e.window?.contentView?.bounds.height ?? 0
+                let p = CGPoint(x: e.locationInWindow.x, y: h - e.locationInWindow.y)
+                let work = DispatchWorkItem { [weak self] in
+                    if onHold(p) { self?.fired = true }
+                }
+                self.pending = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdTime, execute: work)
+            case .leftMouseDragged:
+                if hypot(e.locationInWindow.x - self.downAt.x, e.locationInWindow.y - self.downAt.y) > Self.slop {
+                    self.pending?.cancel()
+                }
+            default:
+                self.pending?.cancel()
+                if self.fired {
+                    self.ignoreTapsUntil = Date().addingTimeInterval(0.3)
+                    self.fired = false
+                }
+            }
+            return e
+        }
+    }
+
+    func stop() {
+        pending?.cancel()
+        if let m = monitor { NSEvent.removeMonitor(m) }
+        monitor = nil
+    }
+}
+
 final class ScrollMonitor: ObservableObject {
     private var monitor: Any?
     private var total: CGFloat = 0
@@ -178,6 +230,9 @@ struct GridView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @FocusState private var searchFocused: Bool
     @StateObject private var scroll = ScrollMonitor()
+    @StateObject private var press = PressMonitor()
+    /// Where the page area sits in the window, for the long-press hit test.
+    @State private var gridFrame: CGRect = .zero
     private var openFolderID: String? { model.openFolderID }
 
     @AppStorage(Prefs.bgColor) private var bgColor = Prefs.defaultBgColor
@@ -278,6 +333,15 @@ struct GridView: View {
                 page = q.isEmpty ? min(max(savedPage, 0), pageCount(m) - 1) : 0
             }
             .onAppear {
+                press.start { p in
+                    guard model.presented, openFolderID == nil, model.pendingDelete == nil,
+                          dragMode == .none, !model.editing, gridFrame.contains(p) else { return false }
+                    let local = CGPoint(x: p.x - gridFrame.minX, y: p.y - gridFrame.minY)
+                    let index = min(page, pageCount(m) - 1) * m.perPage + m.slot(at: local)
+                    guard m.isOnIcon(local), index < visible.count else { return false }
+                    startEditing()
+                    return true
+                }
                 scroll.start(
                     onTrack: { travel in
                         guard openFolderID == nil else { return }
@@ -298,7 +362,7 @@ struct GridView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onDisappear { scroll.stop() }
+        .onDisappear { scroll.stop(); press.stop() }
         .onChange(of: page) { p in
             if query.isEmpty { savedPage = p }
         }
@@ -417,6 +481,11 @@ struct GridView: View {
         .frame(width: m.gridW, height: m.gridH, alignment: .leading)
         .overlay(alignment: .topLeading) { draggedIcon(m) }
         // The grid area takes drags (paging) everywhere; a click that misses every icon closes.
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { gridFrame = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { gridFrame = $0 }
+        })
         .contentShape(Rectangle())
         .onTapGesture { tapEmpty() }
         .coordinateSpace(name: "grid")
@@ -571,6 +640,7 @@ struct GridView: View {
 
     /// A click that hits no icon: stops the wiggling, or else closes the grid.
     private func tapEmpty() {
+        guard Date() > press.ignoreTapsUntil else { return }
         if model.editing {
             withAnimation(.easeOut(duration: 0.2)) { model.editing = false }
         } else {
@@ -597,7 +667,7 @@ struct GridView: View {
 
     private func open(_ entry: GridEntry) {
         // 💡 0.35 s after opening, clicks are ignored (see `shownAt`).
-        guard Date().timeIntervalSince(shownAt) > 0.35 else { return }
+        guard Date().timeIntervalSince(shownAt) > 0.35, Date() > press.ignoreTapsUntil else { return }
         // While the icons wiggle, a click only stops the wiggling, like Launchpad.
         if model.editing {
             tapEmpty()
@@ -843,8 +913,6 @@ struct EntryCell: View {
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
         .onTapGesture(perform: action)
-        // 💡 Hold an icon this long (seconds) to make the icons wiggle.
-        .onLongPressGesture(minimumDuration: 0.6, perform: onLongPress)
         .frame(maxWidth: .infinity)
         .frame(height: cellH, alignment: .center)
     }
