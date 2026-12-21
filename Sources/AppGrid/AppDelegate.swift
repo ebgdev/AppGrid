@@ -173,10 +173,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.level = .floating
+        // Show it on whatever desktop is in front, also over a full-screen app.
+        w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         w.center()
         dockOfferWindow = w
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
+        w.orderFrontRegardless()
     }
 
     @objc private func openSponsor() { NSWorkspace.shared.open(Prefs.sponsorURL) }
@@ -379,11 +382,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.title = L("AppGrid Ayarları", "AppGrid Settings")
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
+            w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
             w.center()
             settingsWindow = w
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsWindow?.orderFrontRegardless()
     }
 
     private var gestureModeMenu: NSMenu?
