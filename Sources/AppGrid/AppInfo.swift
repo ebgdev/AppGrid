@@ -6,12 +6,12 @@ import AppKit
 ///    `CFBundleShortVersionString` in Info.plist (build.sh checks that they match).
 enum AppInfo {
     static let name = "AppGrid"
-    static let version = "1.3.1"
+    static let version = "1.3.2"
     static let codename = "Lagoon"          // every release gets a calm blue name 🌊
     static let developer = "ebgdev"
     static let email = "ebgdev@proton.me"
 
-    /// "1.3.1 “Lagoon”"
+    /// "1.3.2 “Lagoon”"
     static var fullVersion: String { "\(version) “\(codename)”" }
 
     /// Standard macOS About panel with the version name and a mail link.

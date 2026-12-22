@@ -4,6 +4,12 @@ All notable changes to AppGrid are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.2] — 2026-12-23
+
+### Changed
+- In wiggle mode only the icon and its delete badge wiggle; the names stay still.
+- Wiggle mode uses much less CPU: about 29% of a core instead of 109% on the Mac we measured.
+
 ## [1.3.1] — 2026-12-23
 
 ### Fixed
@@ -99,6 +105,7 @@ First public release.
 - Turkish and English menus, following the system language.
 - `install.sh`, `uninstall.sh`, `make-dmg.sh` and a drag-to-Applications DMG.
 
+[1.3.2]: https://github.com/ebgdev/AppGrid/releases/tag/v1.3.2
 [1.3.1]: https://github.com/ebgdev/AppGrid/releases/tag/v1.3.1
 [1.3.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.2.0
