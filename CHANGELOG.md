@@ -4,6 +4,21 @@ All notable changes to AppGrid are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] — 2026-12-23
+
+### Fixed
+- Closing the grid while the icons wiggle no longer keeps AppGrid busy in the background
+  (it went on using about 170% CPU on the Mac we measured; now about 0%).
+- Swiping, long press and the arrow keys use the new grid size right after you change the
+  rows or columns, or open the grid on another screen. Before, the last pages could be
+  out of reach until AppGrid was restarted.
+
+### Changed
+- Far fewer wakeups while the grid is hidden: about 40 a minute instead of 280.
+- Only the page on screen wiggles, so wiggle mode uses less CPU.
+- The first letter of a search shows its results faster.
+- Less work for each trackpad touch.
+
 ## [1.3.0] — 2026-12-21
 
 ### Added
@@ -84,6 +99,7 @@ First public release.
 - Turkish and English menus, following the system language.
 - `install.sh`, `uninstall.sh`, `make-dmg.sh` and a drag-to-Applications DMG.
 
+[1.3.1]: https://github.com/ebgdev/AppGrid/releases/tag/v1.3.1
 [1.3.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ebgdev/AppGrid/releases/tag/v1.1.0
