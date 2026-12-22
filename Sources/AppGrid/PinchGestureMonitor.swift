@@ -86,6 +86,12 @@ enum PinchGestureMonitor {
     /// normalized x/y (Float) at 32/36.
     private static func handle(_ data: UnsafeRawPointer, _ count: Int) {
         guard enabled else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        // One to three fingers (scrolling, pointing) with no pinch under way: nothing to
+        // measure and nothing to reset, so skip the frame before allocating anything.
+        if count < minFingers, !tracking, !fired, !firedOut { return }
+
         let stride = 96
         var points: [Int32: (Float, Float)] = [:]
 
@@ -99,9 +105,6 @@ enum PinchGestureMonitor {
             points[id] = (base.load(fromByteOffset: 32, as: Float.self) * trackpadAspect,
                           base.load(fromByteOffset: 36, as: Float.self))
         }
-
-        lock.lock()
-        defer { lock.unlock() }
 
         if points.count < 2 {                     // hand lifted: reset
             tracking = false

@@ -237,9 +237,10 @@ struct GridView: View {
     /// While searching: the result that Return opens. Arrow keys move it.
     @State private var selected = 0
     @State private var arrowMonitor: Any?
-    private var selectedID: String? {
-        guard isSearching, selected < visible.count else { return nil }
-        return visible[selected].id
+    /// `items` is what `visible` returned for this redraw, so the search does not run again.
+    private func selectedEntryID(in items: [GridEntry]) -> String? {
+        guard isSearching, selected < items.count else { return nil }
+        return items[selected].id
     }
     private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var openFolderID: String? { model.openFolderID }
@@ -266,6 +267,7 @@ struct GridView: View {
     @State private var lastEdgeFlip = Date.distantPast
     private let edgeTimer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
+    /// Runs the search each time it is read: read it once per redraw and pass the result on.
     private var visible: [GridEntry] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return model.entries }
@@ -273,8 +275,10 @@ struct GridView: View {
         return model.allApps.filter { $0.name.localizedCaseInsensitiveContains(q) }.map(GridEntry.app)
     }
 
-    private func pageCount(_ m: GridMetrics) -> Int {
-        max(1, Int(ceil(Double(visible.count) / Double(m.perPage))))
+    private func pageCount(_ m: GridMetrics) -> Int { pageCount(m, items: visible) }
+
+    private func pageCount(_ m: GridMetrics, items: [GridEntry]) -> Int {
+        max(1, Int(ceil(Double(items.count) / Double(m.perPage))))
     }
 
     private var draggingID: String? {
@@ -294,6 +298,7 @@ struct GridView: View {
                                 gridW: geo.size.width * 0.78, gridH: h * 0.68,
                                 iconScale: CGFloat(iconScale), showLabels: showLabels,
                                 pageStep: geo.size.width)
+            let items = visible
 
             ZStack {
                 // Dimming layer; clicking empty space closes the grid.
@@ -306,9 +311,9 @@ struct GridView: View {
                         .padding(.top, h * 0.05)
                     updateNote
                     Spacer(minLength: 0)
-                    pager(m)
+                    pager(m, items: items)
                     Spacer(minLength: 0)
-                    pageDots(m)
+                    pageDots(m, items: items)
                         .padding(.bottom, h * 0.07)
                 }
                 // With a folder open, the grid behind is blurred and dimmed so the
@@ -335,42 +340,21 @@ struct GridView: View {
                         .transition(.opacity)
                 }
             }
-            .onReceive(edgeTimer) { _ in flipPageAtEdgeIfNeeded(m) }
+            // Subscribed only while an icon is dragged: a timer that is always on wakes the
+            // Mac four times a second, even with the grid hidden.
+            .background {
+                if draggingID != nil {
+                    Color.clear.onReceive(edgeTimer) { _ in flipPageAtEdgeIfNeeded(m) }
+                }
+            }
             .onAppear { resetForShow(m) }
             .onChange(of: model.showCount) { _ in resetForShow(m) }
             .onChange(of: query) { q in
                 page = q.isEmpty ? min(max(savedPage, 0), pageCount(m) - 1) : 0
                 selected = 0
             }
-            .onAppear { startArrowKeys(m) }
-            .onAppear {
-                press.start { p in
-                    guard model.presented, openFolderID == nil, model.pendingDelete == nil,
-                          dragMode == .none, !model.editing, gridFrame.contains(p) else { return false }
-                    let local = CGPoint(x: p.x - gridFrame.minX, y: p.y - gridFrame.minY)
-                    let index = min(page, pageCount(m) - 1) * m.perPage + m.slot(at: local)
-                    guard m.isOnIcon(local), index < visible.count else { return false }
-                    startEditing()
-                    return true
-                }
-                scroll.start(
-                    onTrack: { travel in
-                        guard openFolderID == nil else { return }
-                        if case .reorder = dragMode { return }
-                        pager.x = rubberBand(travel, m)
-                    },
-                    onRelease: { travel, speed in
-                        if case .reorder = dragMode { return }
-                        guard openFolderID == nil else { return }
-                        settlePage(travel: travel, speed: speed, m)
-                    },
-                    onWheel: { dir in
-                        guard openFolderID == nil, dragMode == .none else { return }
-                        withAnimation(pageSpring) {
-                            page = min(max(page + dir, 0), pageCount(m) - 1)
-                        }
-                    })
-            }
+            .onAppear { startMonitors(m) }
+            .onChange(of: m) { startMonitors($0) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onDisappear {
@@ -382,6 +366,38 @@ struct GridView: View {
         .onChange(of: page) { p in
             if query.isEmpty { savedPage = p }
         }
+    }
+
+    /// The event monitors keep the grid size they were started with, and the window is reused,
+    /// so they are started again whenever the size changes (Settings, another screen).
+    private func startMonitors(_ m: GridMetrics) {
+        startArrowKeys(m)
+        press.start { p in
+            guard model.presented, openFolderID == nil, model.pendingDelete == nil,
+                  dragMode == .none, !model.editing, gridFrame.contains(p) else { return false }
+            let local = CGPoint(x: p.x - gridFrame.minX, y: p.y - gridFrame.minY)
+            let index = min(page, pageCount(m) - 1) * m.perPage + m.slot(at: local)
+            guard m.isOnIcon(local), index < visible.count else { return false }
+            startEditing()
+            return true
+        }
+        scroll.start(
+            onTrack: { travel in
+                guard openFolderID == nil else { return }
+                if case .reorder = dragMode { return }
+                pager.x = rubberBand(travel, m)
+            },
+            onRelease: { travel, speed in
+                if case .reorder = dragMode { return }
+                guard openFolderID == nil else { return }
+                settlePage(travel: travel, speed: speed, m)
+            },
+            onWheel: { dir in
+                guard openFolderID == nil, dragMode == .none else { return }
+                withAnimation(pageSpring) {
+                    page = min(max(page + dir, 0), pageCount(m) - 1)
+                }
+            })
     }
 
     private func resetForShow(_ m: GridMetrics) {
@@ -472,8 +488,8 @@ struct GridView: View {
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2), lineWidth: 0.5))
     }
 
-    private func pager(_ m: GridMetrics) -> some View {
-        let count = pageCount(m)
+    private func pager(_ m: GridMetrics, items: [GridEntry]) -> some View {
+        let count = pageCount(m, items: items)
         let current = min(page, count - 1)
         // Pages sit one screen width apart, so a neighbouring page waits just off screen and
         // slides in from the edge: no visible frame cutting the icons off at the sides.
@@ -484,7 +500,10 @@ struct GridView: View {
         // two on each side of the current one.
         let keepAll = count <= 8
         let window = keepAll ? count : 2
-        let key = StripKey(entries: visible, page: keepAll ? 0 : current, metrics: m, mergeTarget: mergeTarget,
+        let selectedID = selectedEntryID(in: items)
+        // Only the current page wiggles, so the key follows the page while editing. Otherwise
+        // it stays the same across page turns and nothing is redrawn mid-swipe.
+        let key = StripKey(entries: items, page: keepAll && !model.editing ? 0 : current, metrics: m, mergeTarget: mergeTarget,
                            draggingID: draggingID, magnify: hoverMagnify && dragMode == .none,
                            newKeys: model.newKeys, editing: model.editing, selectedID: selectedID)
         let strip = PagesStrip(key: key) {
@@ -492,7 +511,8 @@ struct GridView: View {
                 ForEach(0..<count, id: \.self) { p in
                     // Only the visible page and its neighbours are built; the rest are empty boxes.
                     if abs(p - current) <= window {
-                        pageView(p, m)
+                        pageView(p, m, items: items, selectedID: selectedID,
+                                 wiggles: model.editing && p == current)
                     } else {
                         Color.clear.frame(width: m.gridW, height: m.gridH)
                     }
@@ -518,8 +538,8 @@ struct GridView: View {
         )
     }
 
-    private func pageView(_ p: Int, _ m: GridMetrics) -> some View {
-        let items = visible
+    private func pageView(_ p: Int, _ m: GridMetrics, items: [GridEntry], selectedID: String?,
+                          wiggles: Bool) -> some View {
         let start = p * m.perPage
         let end = min(start + m.perPage, items.count)
         let slice: [GridEntry] = start < end ? Array(items[start..<end]) : []
@@ -530,7 +550,7 @@ struct GridView: View {
                 EntryCell(entry: entry, iconSize: m.iconSize, cellH: m.cellH,
                           highlighted: mergeTarget == entry.id, selected: selectedID == entry.id, showLabel: m.showLabels,
                           magnify: hoverMagnify && dragMode == .none && !model.editing,
-                          isNew: isNew(entry), editing: model.editing,
+                          isNew: isNew(entry), editing: model.editing, wiggles: wiggles,
                           onLongPress: startEditing,
                           onDelete: { askDelete(entry) }) { open(entry) }
                     .opacity(draggingID == entry.id ? 0 : 1)
@@ -541,8 +561,8 @@ struct GridView: View {
         .drawingGroup()
     }
 
-    private func pageDots(_ m: GridMetrics) -> some View {
-        let count = pageCount(m)
+    private func pageDots(_ m: GridMetrics, items: [GridEntry]) -> some View {
+        let count = pageCount(m, items: items)
         return HStack(spacing: 14) {
             ForEach(0..<count, id: \.self) { i in
                 Circle()
@@ -911,6 +931,8 @@ struct EntryCell: View {
     var isNew = false
     /// Wiggle mode (long press). App Store apps show a delete badge.
     var editing = false
+    /// The icon really moves: only on the page in front, the others stay still.
+    var wiggles = false
     var onLongPress: () -> Void = {}
     var onDelete: () -> Void = {}
     let action: () -> Void
@@ -966,7 +988,7 @@ struct EntryCell: View {
             RoundedRectangle(cornerRadius: iconSize * 0.22, style: .continuous)
                 .fill(Color.white.opacity(selected ? 0.18 : 0))
         )
-        .modifier(Wiggle(on: editing, seed: Double(abs(entry.id.hashValue) % 628) / 100))
+        .modifier(Wiggle(on: editing, moving: wiggles, seed: Double(abs(entry.id.hashValue) % 628) / 100))
         // Only the icon and its name are clickable, not the empty margin of the cell.
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -983,6 +1005,9 @@ struct EntryCell: View {
 /// keeps going however the page around it is redrawn.
 struct Wiggle: ViewModifier {
     let on: Bool
+    /// False on pages that are not in front: the clock is paused, but the view stays the
+    /// same, so turning the page while wiggling does not rebuild the icons.
+    let moving: Bool
     /// Different for each icon so they do not move in step.
     let seed: Double
     // 💡 How far an icon turns each way (degrees) and how many wiggles per second.
@@ -991,9 +1016,9 @@ struct Wiggle: ViewModifier {
 
     func body(content: Content) -> some View {
         if on {
-            TimelineView(.animation) { ctx in
+            TimelineView(.animation(paused: !moving)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
-                content.rotationEffect(.degrees(sin(t * 2 * .pi * Self.speed + seed) * Self.angle))
+                content.rotationEffect(.degrees(moving ? sin(t * 2 * .pi * Self.speed + seed) * Self.angle : 0))
             }
         } else {
             content

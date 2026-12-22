@@ -279,6 +279,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func hide(animated: Bool = true) {
         guard visible, let w = window else { return }
         visible = false
+        // The window is kept, so icons left wiggling would go on animating while hidden.
+        model.editing = false
 
         if !animated {
             w.alphaValue = 0
