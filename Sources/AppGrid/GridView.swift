@@ -964,6 +964,9 @@ struct EntryCell: View {
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
+                // Only the icon and its badge wiggle. The name stays still: drawing turned text
+                // again for every frame was most of the work.
+                .modifier(Wiggle(on: editing, moving: wiggles, seed: Double(abs(entry.id.hashValue) % 628) / 100))
             if showLabel {
                 HStack(spacing: 5) {
                     if isNew {
@@ -988,7 +991,6 @@ struct EntryCell: View {
             RoundedRectangle(cornerRadius: iconSize * 0.22, style: .continuous)
                 .fill(Color.white.opacity(selected ? 0.18 : 0))
         )
-        .modifier(Wiggle(on: editing, moving: wiggles, seed: Double(abs(entry.id.hashValue) % 628) / 100))
         // Only the icon and its name are clickable, not the empty margin of the cell.
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -1013,10 +1015,12 @@ struct Wiggle: ViewModifier {
     // 💡 How far an icon turns each way (degrees) and how many wiggles per second.
     static let angle = 1.4
     static let speed = 2.2
+    // 💡 Redraws per second at most. The turn is so small that more is not visible, only costly.
+    static let maxRate = 60.0
 
     func body(content: Content) -> some View {
         if on {
-            TimelineView(.animation(paused: !moving)) { ctx in
+            TimelineView(.animation(minimumInterval: 1 / Self.maxRate, paused: !moving)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 content.rotationEffect(.degrees(moving ? sin(t * 2 * .pi * Self.speed + seed) * Self.angle : 0))
             }
